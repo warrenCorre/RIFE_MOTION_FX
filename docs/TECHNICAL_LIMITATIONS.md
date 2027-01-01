@@ -1,0 +1,67 @@
+# Technical limitations
+
+Evidence labels are defined in RESEARCH.md.
+
+## Confirmed
+
+| Limitation | Evidence | Response |
+|---|---|---|
+| An OFX filter cannot change its clip's duration | OpenFX design | Resolve's speed tools own duration (Mode 1) |
+| Scripting API is Studio-only from 21.1 | [Official] | No feature may depend on scripting |
+| Free: output up to UHD, timelines up to 60 fps | [Official] | Target 24 to 60 fps timelines |
+| Edit page retiming does not reach the Fusion page | [Official] | Mode 1 targets the Edit page |
+| 1080p costs about 0.56 s per generated frame | [Measured] | Cache or render; no real-time playback |
+| Models before v4 only generate the midpoint | [Measured] | Retiming uses v4 models only |
+| Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
+| No compiler, CMake or Windows SDK installed | [Measured] | Needs user approval before Phase 1 |
+
+## Reported by others, to be reproduced in Phase 1
+
+| Limitation | Source |
+|---|---|
+| Resolve ignores the OFX Retimer context | rife-ofx |
+| The clip's start on the render time axis is not exposed | rife-ofx |
+| Resolve conforms frame rate before the filter runs | rife-ofx |
+| Source file path is unavailable on compound clips | Gyroflow documentation |
+
+## Open questions
+
+1. Does Edit page **speed change** reach the filter as repeated frames, as frame-rate conform does?
+2. Is `SrcFrame` supplied in Resolve 21.2.2 Free, on the Edit page, for retimed clips?
+3. Can a filter fetch frames outside the trimmed range (handles)?
+4. Does Resolve tolerate a render call that takes a second or more, and does it cancel promptly?
+5. Does Resolve call render on several threads at once?
+6. How smooth do ramps look when run lengths are whole frames?
+7. How much does inference slow down while Resolve is using the same GPU?
+8. Does the worker start and communicate normally from inside Resolve?
+
+If question 1 is answered "no", Mode 1 fails. Mode 2 is then primary and Mode 3 covers ramps.
+
+## Hardware
+
+- **Shared memory.** Resolve, Windows and RIFE compete for 15.4 GB. Resolve recommends 32 GB for Fusion,
+  so Fusion is not the main workflow.
+- **Shared GPU.** Resolve and inference compete for one integrated GPU. One inference at a time.
+- **4K.** About four times the pixels of 1080p, so an estimated 2 s or more per frame. Windows resets a GPU
+  whose single task runs too long (about 2 s by default), so 4K is unsupported until tested.
+- **CPU fallback** works, but is slower and peaked above 1.7 GB at 1080p. It is a fallback, not a default.
+
+## Interpolation quality
+
+These come from the technique and no setting removes them completely:
+
+- **Scene cuts** must be held, not interpolated. Detection will sometimes be wrong in both directions.
+- **Held drawings** look frozen unless interpolated across the whole hold. Doing that changes the animator's
+  timing, so it must be optional.
+- **Large jumps** between drawings, smears, impact frames, motion lines and crossing characters can warp or
+  ghost. Slowing down fast footage makes this easier to see.
+- **Layers on different cadences.** A panning background on ones behind a character on twos never looks like a
+  repeat, so the character can still stutter.
+- **Text and overlays** can wobble.
+
+Duplicate detection reduces some problems. It does not guarantee artifact-free output.
+
+## Not planned
+
+Real-time AI playback, a custom curve editor, HDR or log processing in early versions, training a model, and
+any cloud service.

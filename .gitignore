@@ -1,0 +1,23 @@
+# Build output
+build/
+out/
+*.ofx.bundle/
+*.obj
+*.pdb
+*.ilk
+
+# IDE
+.vs/
+.vscode/
+CMakeUserPresets.json
+
+# Model weights and media are never committed
+models/
+*.bin
+*.mp4
+*.mov
+*.mkv
+
+# Logs and test output
+*.log
+test-output/

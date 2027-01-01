@@ -1,0 +1,57 @@
+# Decisions
+
+Newest last. Do not rewrite history: supersede an entry with a new one.
+
+## D-001: Resolve owns time, the plugin fills in frames
+
+2027-01-01. Proposed; confirm at the Phase 1 gate.
+
+A filter cannot change clip duration and the Retimer context appears unavailable. Resolve's speed tools already
+provide duration, ramps and curves. Alternative: speed controls inside the plugin (kept as Mode 2), which leaves
+the user to fix the clip's length by hand.
+
+## D-002: Write our own plugin; do not fork rife-ofx
+
+2027-01-01. Accepted.
+
+It solves frame-rate conversion, and its calibration stops on repeated drawings, which is our main use case. Its
+findings, and small MIT-licensed parts with attribution, remain useful.
+
+## D-003: Run inference in a separate worker process
+
+2027-01-01. Proposed; confirm with probe P10.
+
+Protects Resolve from driver and engine crashes and returns memory on exit. Costs a small protocol. Alternative:
+in-process, as rife-ofx does.
+
+## D-004: ncnn with Vulkan, CPU as fallback
+
+2027-01-01. Accepted.
+
+Measured working on the target GPU with FP16. CUDA is not available on this hardware.
+
+## D-005: rife-v4.6 is the reference model
+
+2027-01-01. Proposed; the user must confirm it produced the results they liked.
+
+It is the model in the user's CLI script, supports arbitrary timesteps, and was the fastest tested. rife-anime
+is rejected for retiming: midpoint only, and about three times slower here.
+
+## D-006: No dependency on Resolve scripting
+
+2027-01-01. Accepted.
+
+Blackmagic lists the Scripting API as Studio-only from 21.1, and the target is Free.
+
+## D-007: Use the OpenFX kit installed with Resolve
+
+2027-01-01. Accepted.
+
+It matches the host version and includes Blackmagic's private properties. Phase 1 copies the needed BSD-licensed
+files into `third_party/` so that a Resolve update cannot break the build.
+
+## D-008: Do not copy Gyroflow code
+
+2027-01-01. Accepted.
+
+GPL-3.0. It is used only as evidence of host behaviour.
