@@ -9,7 +9,7 @@ Each phase ends with a test the user can see in Resolve. Do not start a phase wh
 Toolchain: Visual Studio Build Tools 2022, installed 2027-01-01 (D-009). The OpenFX kit is already on disk. No
 Vulkan SDK or model download is needed.
 
-Step 1a, loading (built and tested outside Resolve; the check inside Resolve is still open):
+Step 1a, loading. Complete, checked in Resolve 21 Free on 2027-01-01:
 
 - CMake project that builds a correct `.ofx.bundle`
 - One visible control (Gain or Invert) so it is obvious that the effect runs

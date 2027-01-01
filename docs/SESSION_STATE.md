@@ -4,10 +4,10 @@ Last updated: 2027-01-01
 
 | | |
 |---|---|
-| Stage | Phase 1, step 1a: built, waiting for the check inside Resolve |
+| Stage | Phase 1: step 1a complete, step 1b not started |
 | Source code | test plugin 0.1 with one brightness control; no interpolation |
 | Build status | Release and Debug build cleanly; 2 of 2 tests pass in both |
-| Working features | none confirmed in Resolve |
+| Working features | loading, Test Brightness and rendering, in Resolve 21 Free (Edit and Deliver pages) |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -20,11 +20,12 @@ Last updated: 2027-01-01
 - Repository published at https://github.com/warrenCorre/RIFE_MOTION_FX (public)
 - Visual Studio Build Tools 2022 installed and tested
 - Step 1a code: CMake project, plugin, unit test, mini host test, build, install and test-clip scripts
+- Step 1a check in Resolve: installed, applied, adjusted and rendered by the user
 
 ## Current architecture
 
-Only the plugin shell exists (`src/plugin`, `src/core`). The rest is proposed: Resolve's own speed tools set the timing; the plugin replaces repeated frames with RIFE frames
-made by a separate worker process. See ARCHITECTURE.md.
+Only the plugin shell exists (`src/plugin`, `src/core`). The rest is proposed: Resolve's own speed
+tools set the timing; the plugin replaces repeated frames with RIFE frames made by a separate worker process. See ARCHITECTURE.md.
 
 ## Dependencies
 
@@ -36,6 +37,12 @@ made by a separate worker process. See ARCHITECTURE.md.
 
 ## Last successful tests
 
+2027-01-01, in Resolve 21 Free: the effect is listed under Open FX and its slider changes the viewer picture. A render
+of the 240-frame test clip at Test Brightness 3.132 has 240 frames and no visible watermark in the frames viewed
+(0, 100 and 239). Their grey background went from 64 to 200, as expected (64 x 3.132 = 200.4).
+Finding: the Effects search covers only the selected section, so select Open FX before searching.
+Finding: Resolve adds its own "Use Alpha" checkbox below our controls.
+
 2027-01-01: `scripts\build.ps1`, Release and Debug. The plugin loads in the mini host, describes itself, reports
 identity at brightness 1, renders correct pixels at 2, and returns errors for a missing or wrong-format source.
 
@@ -43,15 +50,14 @@ identity at brightness 1, renders correct pixels at 2, and returns errors for a 
 and loaded from Python. This proves the toolchain only, not a plugin.
 
 2027-01-01: the installed CLI with rife-v4.6 at 540p, 720p and 1080p on the GPU. About 0.56 s per generated
-1080p frame. No test has been run inside Resolve.
+1080p frame.
 
 ## Waiting on the user
 
 1. Confirmation that rife-v4.6 through `RIFE.cmd` is the quality baseline (Flowframes used rife-v3.1)
-2. Close Resolve and approve the administrator prompt so the test plugin can be installed
-3. Later, for Phase 3: a few short anime clips
+2. Later, for Phase 3: a few short anime clips
 
 ## Exact next task
 
-Finish step 1a of DEVELOPMENT_PLAN.md: run `scripts\install.ps1`, then check in Resolve 21.2.2 Free that the effect
-appears, that Test Brightness changes the picture, and that it renders. Then step 1b, the host probe. Do not integrate RIFE before the Phase 1 gate.
+Step 1b of DEVELOPMENT_PLAN.md, the host probe: log what Resolve gives the plugin, starting with P1 to P5. Do not
+integrate RIFE before the Phase 1 gate.

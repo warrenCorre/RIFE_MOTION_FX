@@ -3,8 +3,8 @@
 A personal DaVinci Resolve effect that aims to make slow motion smooth using RIFE AI frame interpolation, running
 entirely on the local machine.
 
-**Status: a test plugin with one brightness control builds and passes its tests outside Resolve. It has not been
-confirmed inside Resolve yet, and there is no frame interpolation.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+**Status: a test plugin with one brightness control loads, works and renders in DaVinci Resolve 21 Free. There is no
+frame interpolation yet.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 
