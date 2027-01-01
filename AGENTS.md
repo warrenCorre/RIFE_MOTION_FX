@@ -39,7 +39,21 @@ byte budget: a 1080p float RGBA frame is 32 MB. Quality comes before speed.
 
 ## Build and test
 
-No build exists yet. Phase 1 adds the commands here and in `README.md`.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+`build.ps1` configures, builds and runs the tests; add `-Config Debug` or `-Clean` as needed. Close Resolve, then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+Windows asks for administrator approval. `install.ps1 -Uninstall` removes the plugin. `make_test_clip.ps1` makes a
+clip with visible frame numbers in `build\test-media`.
+
+Tests: `gain` checks the pixel code; `plugin_in_mini_host` loads the built plugin in a small fake host. The fake host
+proves nothing about Resolve's own behaviour. Always check changes in Resolve too.
 
 ## Ending a session
 

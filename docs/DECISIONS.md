@@ -62,3 +62,18 @@ GPL-3.0. It is used only as evidence of host behaviour.
 
 MSVC v143 is widely used by the libraries we expect to need, such as ncnn. Only the compiler, Windows SDK and CMake
 tools were selected. Alternative: the newer Visual Studio release, with less proven library support.
+
+## D-010: Use the OpenFX kit in place; do not copy it
+
+2027-01-01. Accepted. Supersedes the copying part of D-007.
+
+This repository is public, and two kit headers (`ofxImageEffectExt.h`, `ofxParamExt.h`) carry no licence notice. CMake
+reads the kit from the Resolve installation and warns if its date differs from the tested one. Cost: building needs
+Resolve installed, and a Resolve update can change the kit.
+
+## D-011: Test the built plugin in a small fake host
+
+2027-01-01. Accepted.
+
+`tests/mini_host.cpp` drives the real plugin file through load, describe, create, render and unload. It catches
+crashes and wrong pixels quickly, and can later simulate repeated frames. It does not replace checks in Resolve.

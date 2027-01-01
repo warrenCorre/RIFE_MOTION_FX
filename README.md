@@ -3,7 +3,8 @@
 A personal DaVinci Resolve effect that aims to make slow motion smooth using RIFE AI frame interpolation, running
 entirely on the local machine.
 
-**Status: research finished, no plugin exists yet.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+**Status: a test plugin with one brightness control builds and passes its tests outside Resolve. It has not been
+confirmed inside Resolve yet, and there is no frame interpolation.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 
@@ -29,7 +30,22 @@ This design still has to be proven inside Resolve, which is the purpose of Phase
 | Visual Studio Build Tools 2022: C++, Windows SDK, CMake, Ninja | available, needed from Phase 1 |
 | Vulkan SDK | Phase 2, possibly not needed |
 
-Build and installation instructions will be added when there is something to build.
+The OpenFX kit is used from the Resolve installation and is not part of this repository.
+
+## Build and install
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+`build.ps1` configures, builds and runs the tests; add `-Config Debug` or `-Clean` as needed. Close Resolve, then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+Windows asks for administrator approval. `install.ps1 -Uninstall` removes the plugin. `make_test_clip.ps1` makes a
+clip with visible frame numbers in `build\test-media`.
 
 ## Documentation
 

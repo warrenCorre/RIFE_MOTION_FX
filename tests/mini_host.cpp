@@ -1,0 +1,518 @@
+// A minimal OFX host. It loads the built plugin and drives it through the actions a real host sends, so that
+// loading, describing, controls and rendering are tested without DaVinci Resolve. It says nothing about how
+// Resolve itself behaves.
+
+#include "check.h"
+
+#include "ofxCore.h"
+#include "ofxImageEffect.h"
+#include "ofxMemory.h"
+#include "ofxMessage.h"
+#include "ofxMultiThread.h"
+#include "ofxParam.h"
+#include "ofxPixels.h"
+#include "ofxProperty.h"
+
+#include <windows.h>
+
+#include <cstdarg>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+
+// ---- Properties -----------------------------------------------------------------------------------------------
+
+struct PropertySet {
+    std::map<std::string, std::vector<int>> ints;
+    std::map<std::string, std::vector<double>> doubles;
+    std::map<std::string, std::vector<std::string>> strings;
+    std::map<std::string, std::vector<void*>> pointers;
+};
+
+std::set<std::string> g_unknownProperties;  // printed when a check fails
+
+PropertySet* props(OfxPropertySetHandle h) { return reinterpret_cast<PropertySet*>(h); }
+OfxPropertySetHandle handle(PropertySet& p) { return reinterpret_cast<OfxPropertySetHandle>(&p); }
+
+template <class Map, class Value>
+OfxStatus setValue(Map& map, const char* name, int index, Value value) {
+    if (index < 0) return kOfxStatErrBadIndex;
+    auto& values = map[name];
+    if (values.size() <= static_cast<size_t>(index)) values.resize(static_cast<size_t>(index) + 1);
+    values[static_cast<size_t>(index)] = value;
+    return kOfxStatOK;
+}
+
+template <class Map>
+auto findValue(Map& map, const char* name, int index) -> decltype(map.begin()->second.data()) {
+    const auto it = map.find(name);
+    if (it == map.end() || index < 0 || static_cast<size_t>(index) >= it->second.size()) {
+        g_unknownProperties.insert(name);
+        return nullptr;
+    }
+    return &it->second[static_cast<size_t>(index)];
+}
+
+OfxStatus setPointer(OfxPropertySetHandle h, const char* n, int i, void* v) {
+    return setValue(props(h)->pointers, n, i, v);
+}
+OfxStatus setString(OfxPropertySetHandle h, const char* n, int i, const char* v) {
+    return setValue(props(h)->strings, n, i, std::string(v ? v : ""));
+}
+OfxStatus setDouble(OfxPropertySetHandle h, const char* n, int i, double v) {
+    return setValue(props(h)->doubles, n, i, v);
+}
+OfxStatus setInt(OfxPropertySetHandle h, const char* n, int i, int v) { return setValue(props(h)->ints, n, i, v); }
+
+OfxStatus getPointer(OfxPropertySetHandle h, const char* n, int i, void** v) {
+    auto* p = findValue(props(h)->pointers, n, i);
+    *v = p ? *p : nullptr;
+    return p ? kOfxStatOK : kOfxStatErrUnknown;
+}
+OfxStatus getString(OfxPropertySetHandle h, const char* n, int i, char** v) {
+    auto* p = findValue(props(h)->strings, n, i);
+    *v = p ? p->data() : nullptr;
+    return p ? kOfxStatOK : kOfxStatErrUnknown;
+}
+OfxStatus getDouble(OfxPropertySetHandle h, const char* n, int i, double* v) {
+    auto* p = findValue(props(h)->doubles, n, i);
+    *v = p ? *p : 0.0;
+    return p ? kOfxStatOK : kOfxStatErrUnknown;
+}
+OfxStatus getInt(OfxPropertySetHandle h, const char* n, int i, int* v) {
+    auto* p = findValue(props(h)->ints, n, i);
+    *v = p ? *p : 0;
+    return p ? kOfxStatOK : kOfxStatErrUnknown;
+}
+
+template <class T, OfxStatus (*One)(OfxPropertySetHandle, const char*, int, T)>
+OfxStatus setMany(OfxPropertySetHandle h, const char* n, int count, const T* v) {
+    OfxStatus status = kOfxStatOK;
+    for (int i = 0; i < count && status == kOfxStatOK; ++i) status = One(h, n, i, v[i]);
+    return status;
+}
+template <class T, OfxStatus (*One)(OfxPropertySetHandle, const char*, int, T*)>
+OfxStatus getMany(OfxPropertySetHandle h, const char* n, int count, T* v) {
+    OfxStatus status = kOfxStatOK;
+    for (int i = 0; i < count && status == kOfxStatOK; ++i) status = One(h, n, i, &v[i]);
+    return status;
+}
+
+OfxStatus resetProperty(OfxPropertySetHandle, const char*) { return kOfxStatOK; }
+OfxStatus getDimension(OfxPropertySetHandle h, const char* n, int* count) {
+    const PropertySet& p = *props(h);
+    size_t size = 0;
+    if (const auto it = p.ints.find(n); it != p.ints.end()) size = it->second.size();
+    else if (const auto d = p.doubles.find(n); d != p.doubles.end()) size = d->second.size();
+    else if (const auto s = p.strings.find(n); s != p.strings.end()) size = s->second.size();
+    else if (const auto q = p.pointers.find(n); q != p.pointers.end()) size = q->second.size();
+    else {
+        g_unknownProperties.insert(n);
+        *count = 0;
+        return kOfxStatErrUnknown;
+    }
+    *count = static_cast<int>(size);
+    return kOfxStatOK;
+}
+
+OfxPropertySuiteV1 g_propertySuite = {
+    setPointer, setString, setDouble, setInt,
+    setMany<void*, setPointer>, setMany<const char*, setString>, setMany<double, setDouble>, setMany<int, setInt>,
+    getPointer, getString, getDouble, getInt,
+    getMany<void*, getPointer>, getMany<char*, getString>, getMany<double, getDouble>, getMany<int, getInt>,
+    resetProperty, getDimension};
+
+// ---- Effects, clips, images and parameters ----------------------------------------------------------------------
+
+struct Param {
+    PropertySet props;
+    double value = 0.0;
+};
+
+struct Frame {
+    std::vector<float> pixels;
+    PropertySet props;
+};
+
+struct Clip {
+    PropertySet props;
+    Frame* frame = nullptr;  // null: the host has no image to give
+};
+
+struct Effect {
+    PropertySet props;
+    PropertySet paramSetProps;
+    std::map<std::string, Param> params;
+    std::map<std::string, Clip> clips;
+};
+
+int g_imagesOut = 0;  // fetched minus released
+
+Effect* effect(OfxImageEffectHandle h) { return reinterpret_cast<Effect*>(h); }
+OfxImageEffectHandle handle(Effect& e) { return reinterpret_cast<OfxImageEffectHandle>(&e); }
+
+OfxStatus effectProps(OfxImageEffectHandle h, OfxPropertySetHandle* out) {
+    *out = handle(effect(h)->props);
+    return kOfxStatOK;
+}
+OfxStatus effectParamSet(OfxImageEffectHandle h, OfxParamSetHandle* out) {
+    *out = reinterpret_cast<OfxParamSetHandle>(h);
+    return kOfxStatOK;
+}
+OfxStatus clipDefine(OfxImageEffectHandle h, const char* name, OfxPropertySetHandle* out) {
+    Clip& clip = effect(h)->clips[name];
+    setString(handle(clip.props), kOfxPropName, 0, name);
+    clip.props.strings[kOfxImageEffectPropSupportedComponents];  // hosts declare this list empty
+    *out = handle(clip.props);
+    return kOfxStatOK;
+}
+OfxStatus clipGetHandle(OfxImageEffectHandle h, const char* name, OfxImageClipHandle* out,
+                        OfxPropertySetHandle* outProps) {
+    const auto it = effect(h)->clips.find(name);
+    if (it == effect(h)->clips.end()) return kOfxStatErrUnknown;
+    *out = reinterpret_cast<OfxImageClipHandle>(&it->second);
+    if (outProps) *outProps = handle(it->second.props);
+    return kOfxStatOK;
+}
+OfxStatus clipProps(OfxImageClipHandle h, OfxPropertySetHandle* out) {
+    *out = handle(reinterpret_cast<Clip*>(h)->props);
+    return kOfxStatOK;
+}
+OfxStatus clipGetImage(OfxImageClipHandle h, OfxTime, const OfxRectD*, OfxPropertySetHandle* out) {
+    Frame* frame = reinterpret_cast<Clip*>(h)->frame;
+    if (!frame) return kOfxStatFailed;
+    ++g_imagesOut;
+    *out = handle(frame->props);
+    return kOfxStatOK;
+}
+OfxStatus clipReleaseImage(OfxPropertySetHandle) {
+    --g_imagesOut;
+    return kOfxStatOK;
+}
+OfxStatus clipGetRod(OfxImageClipHandle, OfxTime, OfxRectD*) { return kOfxStatFailed; }
+int abortRender(OfxImageEffectHandle) { return 0; }
+OfxStatus imageMemoryAlloc(OfxImageEffectHandle, size_t, OfxImageMemoryHandle*) { return kOfxStatErrMemory; }
+OfxStatus imageMemoryFree(OfxImageMemoryHandle) { return kOfxStatErrBadHandle; }
+OfxStatus imageMemoryLock(OfxImageMemoryHandle, void**) { return kOfxStatErrBadHandle; }
+OfxStatus imageMemoryUnlock(OfxImageMemoryHandle) { return kOfxStatErrBadHandle; }
+
+OfxImageEffectSuiteV1 g_effectSuite = {
+    effectProps, effectParamSet, clipDefine, clipGetHandle, clipProps, clipGetImage, clipReleaseImage,
+    clipGetRod, abortRender, imageMemoryAlloc, imageMemoryFree, imageMemoryLock, imageMemoryUnlock};
+
+Effect* owner(OfxParamSetHandle h) { return reinterpret_cast<Effect*>(h); }
+Param* param(OfxParamHandle h) { return reinterpret_cast<Param*>(h); }
+
+OfxStatus paramDefine(OfxParamSetHandle h, const char* type, const char* name, OfxPropertySetHandle* out) {
+    Param& p = owner(h)->params[name];
+    setString(handle(p.props), kOfxParamPropType, 0, type);
+    setString(handle(p.props), kOfxPropType, 0, kOfxTypeParameter);
+    setString(handle(p.props), kOfxPropName, 0, name);
+    if (std::strcmp(type, kOfxParamTypePage) == 0) p.props.strings[kOfxParamPropPageChild];
+    if (out) *out = handle(p.props);
+    return kOfxStatOK;
+}
+OfxStatus paramGetHandle(OfxParamSetHandle h, const char* name, OfxParamHandle* out, OfxPropertySetHandle* outProps) {
+    const auto it = owner(h)->params.find(name);
+    if (it == owner(h)->params.end()) return kOfxStatErrUnknown;
+    *out = reinterpret_cast<OfxParamHandle>(&it->second);
+    if (outProps) *outProps = handle(it->second.props);
+    return kOfxStatOK;
+}
+OfxStatus paramSetProps(OfxParamSetHandle h, OfxPropertySetHandle* out) {
+    *out = handle(owner(h)->paramSetProps);
+    return kOfxStatOK;
+}
+OfxStatus paramProps(OfxParamHandle h, OfxPropertySetHandle* out) {
+    *out = handle(param(h)->props);
+    return kOfxStatOK;
+}
+// Only double parameters exist so far.
+OfxStatus paramGetValue(OfxParamHandle h, ...) {
+    va_list args;
+    va_start(args, h);
+    *va_arg(args, double*) = param(h)->value;
+    va_end(args);
+    return kOfxStatOK;
+}
+OfxStatus paramGetValueAtTime(OfxParamHandle h, OfxTime time, ...) {
+    va_list args;
+    va_start(args, time);
+    *va_arg(args, double*) = param(h)->value;
+    va_end(args);
+    return kOfxStatOK;
+}
+OfxStatus paramUnsupported(OfxParamHandle, ...) { return kOfxStatErrUnsupported; }
+OfxStatus paramUnsupportedAtTime(OfxParamHandle, OfxTime, ...) { return kOfxStatErrUnsupported; }
+OfxStatus paramIntegral(OfxParamHandle, OfxTime, OfxTime, ...) { return kOfxStatErrUnsupported; }
+OfxStatus paramNumKeys(OfxParamHandle, unsigned int* n) {
+    *n = 0;
+    return kOfxStatOK;
+}
+OfxStatus paramKeyTime(OfxParamHandle, unsigned int, OfxTime*) { return kOfxStatErrBadIndex; }
+OfxStatus paramKeyIndex(OfxParamHandle, OfxTime, int, int*) { return kOfxStatFailed; }
+OfxStatus paramDeleteKey(OfxParamHandle, OfxTime) { return kOfxStatErrBadIndex; }
+OfxStatus paramDeleteAllKeys(OfxParamHandle) { return kOfxStatOK; }
+OfxStatus paramCopy(OfxParamHandle, OfxParamHandle, OfxTime, const OfxRangeD*) { return kOfxStatErrUnsupported; }
+OfxStatus paramEditBegin(OfxParamSetHandle, const char*) { return kOfxStatOK; }
+OfxStatus paramEditEnd(OfxParamSetHandle) { return kOfxStatOK; }
+
+OfxParameterSuiteV1 g_paramSuite = {
+    paramDefine, paramGetHandle, paramSetProps, paramProps, paramGetValue, paramGetValueAtTime,
+    paramUnsupportedAtTime, paramIntegral, paramUnsupported, paramUnsupportedAtTime, paramNumKeys, paramKeyTime,
+    paramKeyIndex, paramDeleteKey, paramDeleteAllKeys, paramCopy, paramEditBegin, paramEditEnd};
+
+// ---- Small suites -----------------------------------------------------------------------------------------------
+
+OfxStatus memoryAlloc(void*, size_t size, void** out) {
+    *out = std::malloc(size);
+    return *out ? kOfxStatOK : kOfxStatErrMemory;
+}
+OfxStatus memoryFree(void* p) {
+    std::free(p);
+    return kOfxStatOK;
+}
+OfxMemorySuiteV1 g_memorySuite = {memoryAlloc, memoryFree};
+
+OfxStatus runThreads(OfxThreadFunctionV1 f, unsigned int, void* arg) {
+    f(0, 1, arg);
+    return kOfxStatOK;
+}
+OfxStatus cpuCount(unsigned int* n) {
+    *n = 1;
+    return kOfxStatOK;
+}
+OfxStatus threadIndex(unsigned int* n) {
+    *n = 0;
+    return kOfxStatOK;
+}
+int isSpawned() { return 0; }
+OfxStatus mutexCreate(OfxMutexHandle* m, int) {
+    static int dummy;
+    *m = reinterpret_cast<OfxMutexHandle>(&dummy);
+    return kOfxStatOK;
+}
+OfxStatus mutexAny(const OfxMutexHandle) { return kOfxStatOK; }
+OfxMultiThreadSuiteV1 g_threadSuite = {runThreads, cpuCount, threadIndex, isSpawned, mutexCreate,
+                                       mutexAny,   mutexAny, mutexAny,    mutexAny};
+
+OfxStatus message(void*, const char*, const char*, const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    std::vprintf(format, args);
+    va_end(args);
+    std::printf("\n");
+    return kOfxStatOK;
+}
+OfxMessageSuiteV1 g_messageSuite = {message};
+
+const void* fetchSuite(OfxPropertySetHandle, const char* name, int version) {
+    if (version != 1) return nullptr;
+    const std::string n = name;
+    if (n == kOfxPropertySuite) return &g_propertySuite;
+    if (n == kOfxImageEffectSuite) return &g_effectSuite;
+    if (n == kOfxParameterSuite) return &g_paramSuite;
+    if (n == kOfxMemorySuite) return &g_memorySuite;
+    if (n == kOfxMultiThreadSuite) return &g_threadSuite;
+    if (n == kOfxMessageSuite) return &g_messageSuite;
+    return nullptr;
+}
+
+// ---- Host setup -------------------------------------------------------------------------------------------------
+
+void describeHost(PropertySet& host) {
+    const OfxPropertySetHandle h = handle(host);
+    setString(h, kOfxPropName, 0, "com.github.warrencorre.RMFXMiniHost");
+    setString(h, kOfxPropLabel, 0, "RMFX mini host");
+    setInt(h, kOfxPropAPIVersion, 0, 1);
+    setInt(h, kOfxPropAPIVersion, 1, 4);
+    for (const char* name :
+         {kOfxImageEffectHostPropIsBackground, kOfxImageEffectPropSupportsOverlays,
+          kOfxImageEffectPropSupportsMultiResolution, kOfxImageEffectPropSupportsTiles,
+          kOfxImageEffectPropSupportsMultipleClipDepths, kOfxImageEffectPropSupportsMultipleClipPARs,
+          kOfxImageEffectPropSetableFrameRate, kOfxImageEffectPropSetableFielding,
+          kOfxParamHostPropSupportsStringAnimation, kOfxParamHostPropSupportsCustomInteract,
+          kOfxParamHostPropSupportsChoiceAnimation, kOfxParamHostPropSupportsBooleanAnimation,
+          kOfxParamHostPropSupportsCustomAnimation}) {
+        setInt(h, name, 0, 0);
+    }
+    setInt(h, kOfxImageEffectPropTemporalClipAccess, 0, 1);
+    setInt(h, kOfxParamHostPropMaxParameters, 0, -1);
+    setInt(h, kOfxParamHostPropMaxPages, 0, 0);
+    setInt(h, kOfxParamHostPropPageRowColumnCount, 0, 0);
+    setInt(h, kOfxParamHostPropPageRowColumnCount, 1, 0);
+    setString(h, kOfxImageEffectPropSupportedComponents, 0, kOfxImageComponentRGBA);
+    setString(h, kOfxImageEffectPropSupportedContexts, 0, kOfxImageEffectContextFilter);
+    setString(h, kOfxImageEffectPropSupportedPixelDepths, 0, kOfxBitDepthFloat);
+}
+
+Frame makeFrame(int width, int height, int paddingPixels, float fill) {
+    Frame f;
+    const int rowPixels = width + paddingPixels;
+    f.pixels.assign(static_cast<size_t>(rowPixels) * static_cast<size_t>(height) * 4, fill);
+    const OfxPropertySetHandle h = handle(f.props);
+    setString(h, kOfxPropType, 0, kOfxTypeImage);
+    setInt(h, kOfxImagePropRowBytes, 0, rowPixels * 4 * static_cast<int>(sizeof(float)));
+    setDouble(h, kOfxImagePropPixelAspectRatio, 0, 1.0);
+    setString(h, kOfxImageEffectPropComponents, 0, kOfxImageComponentRGBA);
+    setString(h, kOfxImageEffectPropPixelDepth, 0, kOfxBitDepthFloat);
+    setString(h, kOfxImageEffectPropPreMultiplication, 0, kOfxImagePreMultiplied);
+    setString(h, kOfxImagePropField, 0, kOfxImageFieldNone);
+    setString(h, kOfxImagePropUniqueIdentifier, 0, "frame");
+    setDouble(h, kOfxImageEffectPropRenderScale, 0, 1.0);
+    setDouble(h, kOfxImageEffectPropRenderScale, 1, 1.0);
+    const int bounds[4] = {0, 0, width, height};
+    setMany<int, setInt>(h, kOfxImagePropBounds, 4, bounds);
+    setMany<int, setInt>(h, kOfxImagePropRegionOfDefinition, 4, bounds);
+    return f;
+}
+
+void attachFrame(Clip& clip, Frame& frame) {
+    // The vector's storage may have moved since makeFrame returned, so the pointer is set here.
+    setPointer(handle(frame.props), kOfxImagePropData, 0, frame.pixels.data());
+    clip.frame = &frame;
+}
+
+PropertySet renderArgs(int width, int height) {
+    PropertySet args;
+    const OfxPropertySetHandle h = handle(args);
+    setDouble(h, kOfxPropTime, 0, 0.0);
+    setDouble(h, kOfxImageEffectPropRenderScale, 0, 1.0);
+    setDouble(h, kOfxImageEffectPropRenderScale, 1, 1.0);
+    setString(h, kOfxImageEffectPropFieldToRender, 0, kOfxImageFieldNone);
+    const int window[4] = {0, 0, width, height};
+    setMany<int, setInt>(h, kOfxImageEffectPropRenderWindow, 4, window);
+    for (const char* name : {kOfxImageEffectPropSequentialRenderStatus, kOfxImageEffectPropInteractiveRenderStatus,
+                             kOfxImageEffectPropRenderQualityDraft}) {
+        setInt(h, name, 0, 0);
+    }
+    return args;
+}
+
+bool contains(const PropertySet& p, const char* property, const char* value) {
+    const auto it = p.strings.find(property);
+    if (it == p.strings.end()) return false;
+    for (const std::string& s : it->second) {
+        if (s == value) return true;
+    }
+    return false;
+}
+
+template <class F>
+F exported(HMODULE module, const char* name) {
+    return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(module, name)));
+}
+
+void run(HMODULE module) {
+    const auto count = exported<int (*)()>(module, "OfxGetNumberOfPlugins");
+    const auto get = exported<OfxPlugin* (*)(int)>(module, "OfxGetPlugin");
+    CHECK(count && get);
+    if (!count || !get) return;
+    CHECK(count() == 1);
+    OfxPlugin* plugin = get(0);
+    CHECK(plugin != nullptr);
+    if (!plugin) return;
+    std::printf("plugin: %s %u.%u\n", plugin->pluginIdentifier, plugin->pluginVersionMajor,
+                plugin->pluginVersionMinor);
+    CHECK(std::strcmp(plugin->pluginApi, kOfxImageEffectPluginApi) == 0);
+    CHECK(std::strcmp(plugin->pluginIdentifier, "com.github.warrencorre.RIFEMotionFX") == 0);
+
+    PropertySet hostProps;
+    describeHost(hostProps);
+    OfxHost host = {handle(hostProps), fetchSuite};
+    plugin->setHost(&host);
+    CHECK(plugin->mainEntry(kOfxActionLoad, nullptr, nullptr, nullptr) == kOfxStatOK);
+
+    Effect descriptor;
+    setString(handle(descriptor.props), kOfxPropType, 0, kOfxTypeImageEffect);
+    setString(handle(descriptor.props), kOfxPluginPropFilePath, 0, "");
+    descriptor.props.strings[kOfxImageEffectPropSupportedContexts];  // hosts declare these lists empty
+    descriptor.props.strings[kOfxImageEffectPropSupportedPixelDepths];
+    CHECK(plugin->mainEntry(kOfxActionDescribe, handle(descriptor), nullptr, nullptr) == kOfxStatOK);
+    CHECK(contains(descriptor.props, kOfxPropLabel, "RIFE Motion FX"));
+    CHECK(contains(descriptor.props, kOfxImageEffectPropSupportedContexts, kOfxImageEffectContextFilter));
+    CHECK(contains(descriptor.props, kOfxImageEffectPropSupportedPixelDepths, kOfxBitDepthFloat));
+
+    PropertySet contextArgs;
+    setString(handle(contextArgs), kOfxImageEffectPropContext, 0, kOfxImageEffectContextFilter);
+    Effect instance = descriptor;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionDescribeInContext, handle(instance), handle(contextArgs), nullptr) ==
+          kOfxStatOK);
+    CHECK(instance.clips.count(kOfxImageEffectSimpleSourceClipName) == 1);
+    CHECK(instance.clips.count(kOfxImageEffectOutputClipName) == 1);
+    CHECK(instance.params.count("testBrightness") == 1);
+    if (g_failures) return;
+
+    setString(handle(instance.props), kOfxPropType, 0, kOfxTypeImageEffectInstance);
+    setString(handle(instance.props), kOfxImageEffectPropContext, 0, kOfxImageEffectContextFilter);
+    Param& brightness = instance.params["testBrightness"];
+    brightness.value = brightness.props.doubles[kOfxParamPropDefault].at(0);
+    CHECK(brightness.value == 1.0);
+    CHECK(plugin->mainEntry(kOfxActionCreateInstance, handle(instance), nullptr, nullptr) == kOfxStatOK);
+    if (g_failures) return;
+
+    constexpr int kWidth = 5, kHeight = 3, kPadding = 2;
+    Frame src = makeFrame(kWidth, kHeight, kPadding, 0.25f);
+    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
+    Clip& source = instance.clips[kOfxImageEffectSimpleSourceClipName];
+    Clip& output = instance.clips[kOfxImageEffectOutputClipName];
+    attachFrame(source, src);
+    attachFrame(output, dst);
+    PropertySet args = renderArgs(kWidth, kHeight);
+
+    PropertySet identity;
+    setString(handle(identity), kOfxPropName, 0, "");
+    setDouble(handle(identity), kOfxPropTime, 0, 0.0);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionIsIdentity, handle(instance), handle(args), handle(identity)) ==
+          kOfxStatOK);
+    CHECK(identity.strings[kOfxPropName].at(0) == kOfxImageEffectSimpleSourceClipName);
+
+    brightness.value = 2.0;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionIsIdentity, handle(instance), handle(args), handle(identity)) ==
+          kOfxStatReplyDefault);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    bool correct = true;
+    for (size_t i = 0; i < dst.pixels.size(); ++i) correct &= dst.pixels[i] == (i % 4 == 3 ? 0.25f : 0.5f);
+    CHECK(correct);
+    CHECK(g_imagesOut == 0);
+
+    // Bad input must produce an error status, not a crash, and must not leak images.
+    source.frame = nullptr;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatFailed);
+    attachFrame(source, src);
+    setString(handle(src.props), kOfxImageEffectPropPixelDepth, 0, kOfxBitDepthByte);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) ==
+          kOfxStatErrUnsupported);
+    CHECK(g_imagesOut == 0);
+
+    CHECK(plugin->mainEntry(kOfxActionDestroyInstance, handle(instance), nullptr, nullptr) == kOfxStatOK);
+    CHECK(plugin->mainEntry(kOfxActionUnload, nullptr, nullptr, nullptr) == kOfxStatOK);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::printf("usage: mini_host <plugin.ofx>\n");
+        return 2;
+    }
+    const HMODULE module = LoadLibraryA(argv[1]);
+    if (!module) {
+        std::printf("cannot load '%s': Windows error %lu\n", argv[1], GetLastError());
+        return 1;
+    }
+    run(module);
+    if (g_failures) {
+        for (const std::string& name : g_unknownProperties) {
+            std::printf("note: plugin asked for unknown property %s\n", name.c_str());
+        }
+    }
+    FreeLibrary(module);
+    std::printf("mini host: %d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}

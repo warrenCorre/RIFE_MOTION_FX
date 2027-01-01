@@ -4,10 +4,10 @@ Last updated: 2027-01-01
 
 | | |
 |---|---|
-| Stage | Phase 0 complete; Phase 1 not started |
-| Source code | none |
-| Build status | nothing to build yet; compiler installed and tested |
-| Working features | none |
+| Stage | Phase 1, step 1a: built, waiting for the check inside Resolve |
+| Source code | test plugin 0.1 with one brightness control; no interpolation |
+| Build status | Release and Debug build cleanly; 2 of 2 tests pass in both |
+| Working features | none confirmed in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -19,10 +19,11 @@ Last updated: 2027-01-01
 - Phase 0 documents written
 - Repository published at https://github.com/warrenCorre/RIFE_MOTION_FX (public)
 - Visual Studio Build Tools 2022 installed and tested
+- Step 1a code: CMake project, plugin, unit test, mini host test, build, install and test-clip scripts
 
 ## Current architecture
 
-Proposed only. Resolve's own speed tools set the timing; the plugin replaces repeated frames with RIFE frames
+Only the plugin shell exists (`src/plugin`, `src/core`). The rest is proposed: Resolve's own speed tools set the timing; the plugin replaces repeated frames with RIFE frames
 made by a separate worker process. See ARCHITECTURE.md.
 
 ## Dependencies
@@ -35,6 +36,9 @@ made by a separate worker process. See ARCHITECTURE.md.
 
 ## Last successful tests
 
+2027-01-01: `scripts\build.ps1`, Release and Debug. The plugin loads in the mini host, describes itself, reports
+identity at brightness 1, renders correct pixels at 2, and returns errors for a missing or wrong-format source.
+
 2027-01-01: a throwaway x64 C++17 DLL that includes the kit's `ofxCore.h` built with CMake and Ninja at `/W4 /WX`
 and loaded from Python. This proves the toolchain only, not a plugin.
 
@@ -44,10 +48,10 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 ## Waiting on the user
 
 1. Confirmation that rife-v4.6 through `RIFE.cmd` is the quality baseline (Flowframes used rife-v3.1)
-2. Launch Resolve once and finish its first-run setup
+2. Close Resolve and approve the administrator prompt so the test plugin can be installed
 3. Later, for Phase 3: a few short anime clips
 
 ## Exact next task
 
-Do step 1a of DEVELOPMENT_PLAN.md: a minimal OFX plugin that loads in Resolve 21.2.2 Free. Then
-step 1b, the host probe. Do not integrate RIFE before the Phase 1 gate.
+Finish step 1a of DEVELOPMENT_PLAN.md: run `scripts\install.ps1`, then check in Resolve 21.2.2 Free that the effect
+appears, that Test Brightness changes the picture, and that it renders. Then step 1b, the host probe. Do not integrate RIFE before the Phase 1 gate.
