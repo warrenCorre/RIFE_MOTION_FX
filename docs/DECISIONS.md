@@ -55,3 +55,10 @@ files into `third_party/` so that a Resolve update cannot break the build.
 2027-01-01. Accepted.
 
 GPL-3.0. It is used only as evidence of host behaviour.
+
+## D-009: Build with Visual Studio Build Tools 2022
+
+2027-01-01. Accepted; the user approved the install.
+
+MSVC v143 is widely used by the libraries we expect to need, such as ncnn. Only the compiler, Windows SDK and CMake
+tools were selected. Alternative: the newer Visual Studio release, with less proven library support.

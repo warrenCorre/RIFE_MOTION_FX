@@ -36,7 +36,7 @@ second matching module would probably help inference. This has not been measured
 | Blackmagic OpenFX developer kit | installed with Resolve |
 | rife-ncnn-vulkan CLI with 11 models | installed |
 | Flowframes 1.36, After Effects 2026 | installed |
-| Visual Studio, MSVC, Windows SDK, CMake, Ninja | **missing** |
+| Visual Studio Build Tools 2022 17.14.47: MSVC 19.44, Windows SDK 10.0.26100, CMake 3.31.6, Ninja 1.12.1 | installed 2027-01-01, after Phase 0; not on PATH |
 | Vulkan SDK | **missing** (the runtime is present) |
 
 ## 2. Resolve 21 Free

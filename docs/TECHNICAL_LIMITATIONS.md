@@ -13,7 +13,7 @@ Evidence labels are defined in RESEARCH.md.
 | 1080p costs about 0.56 s per generated frame | [Measured] | Cache or render; no real-time playback |
 | Models before v4 only generate the midpoint | [Measured] | Retiming uses v4 models only |
 | Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
-| No compiler, CMake or Windows SDK installed | [Measured] | Needs user approval before Phase 1 |
+| The compiler, CMake and Ninja are not on PATH | [Measured] | Run `vcvars64.bat` before building |
 
 ## Reported by others, to be reproduced in Phase 1
 

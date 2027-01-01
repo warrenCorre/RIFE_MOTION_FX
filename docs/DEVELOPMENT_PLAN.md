@@ -6,8 +6,8 @@ Each phase ends with a test the user can see in Resolve. Do not start a phase wh
 
 ## Phase 1: minimal plugin and host probe
 
-Needs approval: Visual Studio Build Tools with the C++ workload (MSVC, Windows SDK, CMake, Ninja). Expect
-several GB. The OpenFX kit is already on disk. No Vulkan SDK or model download is needed.
+Toolchain: Visual Studio Build Tools 2022, installed 2027-01-01 (D-009). The OpenFX kit is already on disk. No
+Vulkan SDK or model download is needed.
 
 Step 1a, loading:
 

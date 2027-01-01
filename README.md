@@ -26,7 +26,7 @@ This design still has to be proven inside Resolve, which is the purpose of Phase
 |---|---|
 | Git, Python, FFmpeg | available |
 | OpenFX kit (installed with Resolve) | available |
-| Visual Studio Build Tools: C++, Windows SDK, CMake, Ninja | Phase 1, not installed |
+| Visual Studio Build Tools 2022: C++, Windows SDK, CMake, Ninja | available, needed from Phase 1 |
 | Vulkan SDK | Phase 2, possibly not needed |
 
 Build and installation instructions will be added when there is something to build.
