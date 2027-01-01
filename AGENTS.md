@@ -23,6 +23,9 @@ slow motion smooth with RIFE. It is not a standalone converter.
 - Never silently change model, resolution or interpolation method.
 - No cloud services, paid APIs, CUDA dependency, or dependency on Resolve scripting.
 - Do not copy GPL code (Gyroflow). Keep notices for MIT and BSD code.
+- Never add AI co-author or attribution lines to commits or pull requests.
+- This repository is public. Commit with the GitHub no-reply address set in this clone's Git config; a new clone needs
+  it set again. Never put the user's personal email address in commits or files.
 
 ## Hardware limits
 
