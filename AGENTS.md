@@ -9,6 +9,7 @@ slow motion smooth with RIFE. It is not a standalone converter.
 2. `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`
 3. `docs/TECHNICAL_LIMITATIONS.md` before promising any feature
 4. `docs/DEVELOPMENT_PLAN.md`: phases and their exit tests
+5. `docs/HOST_PROBE.md`: the current probe, its log and how to run it
 
 ## Rules
 
@@ -52,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 Windows asks for administrator approval. `install.ps1 -Uninstall` removes the plugin. `make_test_clip.ps1` makes a
 clip with visible frame numbers in `build\test-media`.
 
-Tests: `gain` checks the pixel code; `plugin_in_mini_host` loads the built plugin in a small fake host. The fake host
+Tests: `gain` and `frame_code` check the pixel code; `plugin_in_mini_host` loads the built plugin in a small fake host. The fake host
 proves nothing about Resolve's own behaviour. Always check changes in Resolve too.
 
 ## Ending a session

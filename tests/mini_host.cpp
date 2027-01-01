@@ -3,9 +3,11 @@
 // Resolve itself behaves.
 
 #include "check.h"
+#include "paint_code.h"
 
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
+#include "ofxImageEffectExt.h"
 #include "ofxMemory.h"
 #include "ofxMessage.h"
 #include "ofxMultiThread.h"
@@ -15,11 +17,15 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -142,6 +148,7 @@ struct Frame {
 struct Clip {
     PropertySet props;
     Frame* frame = nullptr;  // null: the host has no image to give
+    std::vector<Frame*> timeline;  // when not empty, one image per time, as after a speed change
 };
 
 struct Effect {
@@ -183,8 +190,14 @@ OfxStatus clipProps(OfxImageClipHandle h, OfxPropertySetHandle* out) {
     *out = handle(reinterpret_cast<Clip*>(h)->props);
     return kOfxStatOK;
 }
-OfxStatus clipGetImage(OfxImageClipHandle h, OfxTime, const OfxRectD*, OfxPropertySetHandle* out) {
-    Frame* frame = reinterpret_cast<Clip*>(h)->frame;
+OfxStatus clipGetImage(OfxImageClipHandle h, OfxTime time, const OfxRectD*, OfxPropertySetHandle* out) {
+    const Clip& clip = *reinterpret_cast<Clip*>(h);
+    Frame* frame = clip.frame;
+    if (!clip.timeline.empty()) {
+        const double index = std::floor(time);
+        const bool inside = index >= 0 && index < static_cast<double>(clip.timeline.size());
+        frame = inside ? clip.timeline[static_cast<size_t>(index)] : nullptr;
+    }
     if (!frame) return kOfxStatFailed;
     ++g_imagesOut;
     *out = handle(frame->props);
@@ -195,7 +208,8 @@ OfxStatus clipReleaseImage(OfxPropertySetHandle) {
     return kOfxStatOK;
 }
 OfxStatus clipGetRod(OfxImageClipHandle, OfxTime, OfxRectD*) { return kOfxStatFailed; }
-int abortRender(OfxImageEffectHandle) { return 0; }
+int g_abort = 0;
+int abortRender(OfxImageEffectHandle) { return g_abort; }
 OfxStatus imageMemoryAlloc(OfxImageEffectHandle, size_t, OfxImageMemoryHandle*) { return kOfxStatErrMemory; }
 OfxStatus imageMemoryFree(OfxImageMemoryHandle) { return kOfxStatErrBadHandle; }
 OfxStatus imageMemoryLock(OfxImageMemoryHandle, void**) { return kOfxStatErrBadHandle; }
@@ -232,20 +246,28 @@ OfxStatus paramProps(OfxParamHandle h, OfxPropertySetHandle* out) {
     *out = handle(param(h)->props);
     return kOfxStatOK;
 }
-// Only double parameters exist so far.
+// Only double and integer parameters exist so far.
+OfxStatus readParam(Param& p, va_list args) {
+    if (p.props.strings[kOfxParamPropType].at(0) == kOfxParamTypeInteger) {
+        *va_arg(args, int*) = static_cast<int>(p.value);
+    } else {
+        *va_arg(args, double*) = p.value;
+    }
+    return kOfxStatOK;
+}
 OfxStatus paramGetValue(OfxParamHandle h, ...) {
     va_list args;
     va_start(args, h);
-    *va_arg(args, double*) = param(h)->value;
+    const OfxStatus status = readParam(*param(h), args);
     va_end(args);
-    return kOfxStatOK;
+    return status;
 }
 OfxStatus paramGetValueAtTime(OfxParamHandle h, OfxTime time, ...) {
     va_list args;
     va_start(args, time);
-    *va_arg(args, double*) = param(h)->value;
+    const OfxStatus status = readParam(*param(h), args);
     va_end(args);
-    return kOfxStatOK;
+    return status;
 }
 OfxStatus paramUnsupported(OfxParamHandle, ...) { return kOfxStatErrUnsupported; }
 OfxStatus paramUnsupportedAtTime(OfxParamHandle, OfxTime, ...) { return kOfxStatErrUnsupported; }
@@ -403,6 +425,69 @@ bool contains(const PropertySet& p, const char* property, const char* value) {
     return false;
 }
 
+std::string readLogs() {
+    std::ostringstream all;
+    for (const auto& file : std::filesystem::directory_iterator(std::getenv("RMFX_PROBE_DIR"))) {
+        if (file.path().extension() == ".log") all << std::ifstream(file.path()).rdbuf();
+    }
+    return all.str();
+}
+
+// The value of `key` in the last log line that starts with `event`.
+std::string logged(const std::string& log, const std::string& event, const std::string& key) {
+    std::istringstream lines(log);
+    std::string line, found;
+    while (std::getline(lines, line)) {
+        if (line.rfind(event + " ", 0) != 0) continue;
+        const size_t at = line.find(" " + key + "=");
+        if (at == std::string::npos) continue;
+        const size_t start = at + key.size() + 2;
+        found = line.substr(start, line.find(' ', start) - start);
+    }
+    return found;
+}
+std::string loggedCode(const std::string& log, const std::string& key) {
+    const std::string value = logged(log, "render", key);
+    return value.substr(0, value.find('/'));
+}
+
+// Plays a clip slowed to 25% the way the plan expects Resolve to: each source frame repeated four times.
+void checkSlowMotion(OfxPlugin* plugin, Effect& instance) {
+    constexpr int kWidth = 160, kHeight = 90, kSourceFrames = 6, kRepeats = 4, kFirstCode = 40;
+    constexpr int kRowBytes = kWidth * 4 * static_cast<int>(sizeof(float));
+    std::vector<Frame> frames;
+    for (int i = 0; i < kSourceFrames; ++i) {
+        frames.push_back(makeFrame(kWidth, kHeight, 0, 0.25f));
+        paintFrameCode({frames.back().pixels.data(), kRowBytes, {0, 0, kWidth, kHeight}}, kFirstCode + i);
+    }
+    Clip& source = instance.clips[kOfxImageEffectSimpleSourceClipName];
+    Clip unused;
+    for (Frame& frame : frames) {
+        attachFrame(unused, frame);
+        for (int i = 0; i < kRepeats; ++i) source.timeline.push_back(&frame);
+    }
+    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
+    attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
+
+    PropertySet args = renderArgs(kWidth, kHeight);
+    setDouble(handle(args), kOfxPropTime, 0, 6.0);
+    setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, kFirstCode + 1);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    CHECK(dst.pixels == frames[1].pixels);
+    CHECK(g_imagesOut == 0);
+
+    const std::string log = readLogs();
+    CHECK(logged(log, "render", "srcframe") == "41");
+    CHECK(loggedCode(log, "here") == "41");
+    CHECK(loggedCode(log, "t-2") == "41" && loggedCode(log, "t-3") == "40" && loggedCode(log, "t-6") == "40");
+    CHECK(loggedCode(log, "t1") == "41" && loggedCode(log, "t2") == "42" && loggedCode(log, "t8") == "43");
+    CHECK(loggedCode(log, "t+half") == "41");
+    CHECK(logged(log, "render", "t-7") == "no_image");
+    CHECK(logged(log, "render", "here") == logged(log, "render", "t1"));
+    CHECK(logged(log, "render", "here") != logged(log, "render", "t2"));
+    source.timeline.clear();
+}
+
 template <class F>
 F exported(HMODULE module, const char* name) {
     return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(module, name)));
@@ -438,6 +523,13 @@ void run(HMODULE module) {
     CHECK(contains(descriptor.props, kOfxImageEffectPropSupportedContexts, kOfxImageEffectContextFilter));
     CHECK(contains(descriptor.props, kOfxImageEffectPropSupportedPixelDepths, kOfxBitDepthFloat));
 
+    PropertySet retimerArgs;
+    setString(handle(retimerArgs), kOfxImageEffectPropContext, 0, kOfxImageEffectContextRetimer);
+    Effect retimer = descriptor;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionDescribeInContext, handle(retimer), handle(retimerArgs), nullptr) ==
+          kOfxStatOK);
+    CHECK(retimer.params.count(kOfxImageEffectRetimerParamName) == 1);
+
     PropertySet contextArgs;
     setString(handle(contextArgs), kOfxImageEffectPropContext, 0, kOfxImageEffectContextFilter);
     Effect instance = descriptor;
@@ -453,7 +545,14 @@ void run(HMODULE module) {
     Param& brightness = instance.params["testBrightness"];
     brightness.value = brightness.props.doubles[kOfxParamPropDefault].at(0);
     CHECK(brightness.value == 1.0);
-    CHECK(plugin->mainEntry(kOfxActionCreateInstance, handle(instance), nullptr, nullptr) == kOfxStatOK);
+    Param& reach = instance.params["probeReach"];
+    reach.value = reach.props.ints[kOfxParamPropDefault].at(0);
+    CHECK(reach.value == 8.0);
+    Param& delay = instance.params["probeDelay"];
+    PropertySet createArgs;
+    setString(handle(createArgs), kOfxImageEffectPropResolvePage, 0, "Edit");
+    setString(handle(instance.props), kOfxImageEffectPropSrcFilePath, 0, "C:\\private folder\\clip.mp4");
+    CHECK(plugin->mainEntry(kOfxActionCreateInstance, handle(instance), handle(createArgs), nullptr) == kOfxStatOK);
     if (g_failures) return;
 
     constexpr int kWidth = 5, kHeight = 3, kPadding = 2;
@@ -465,13 +564,10 @@ void run(HMODULE module) {
     attachFrame(output, dst);
     PropertySet args = renderArgs(kWidth, kHeight);
 
+    // The probe must see every frame, so it never lets the host skip a render.
     PropertySet identity;
     setString(handle(identity), kOfxPropName, 0, "");
     setDouble(handle(identity), kOfxPropTime, 0, 0.0);
-    CHECK(plugin->mainEntry(kOfxImageEffectActionIsIdentity, handle(instance), handle(args), handle(identity)) ==
-          kOfxStatOK);
-    CHECK(identity.strings[kOfxPropName].at(0) == kOfxImageEffectSimpleSourceClipName);
-
     brightness.value = 2.0;
     CHECK(plugin->mainEntry(kOfxImageEffectActionIsIdentity, handle(instance), handle(args), handle(identity)) ==
           kOfxStatReplyDefault);
@@ -490,6 +586,36 @@ void run(HMODULE module) {
           kOfxStatErrUnsupported);
     CHECK(g_imagesOut == 0);
 
+    setString(handle(src.props), kOfxImageEffectPropPixelDepth, 0, kOfxBitDepthFloat);
+
+    brightness.value = 1.0;
+    checkSlowMotion(plugin, instance);
+
+    // A cancelled render must stop waiting. Without the cancel it waits the full time.
+    attachFrame(output, dst);
+    delay.value = 200;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    CHECK(std::atof(logged(readLogs(), "render", "delay_done_ms").c_str()) >= 200.0);
+    g_abort = 1;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    CHECK(std::atof(logged(readLogs(), "render", "delay_done_ms").c_str()) < 100.0);
+    CHECK(logged(readLogs(), "render", "aborted") == "1");
+    g_abort = 0;
+
+    PropertySet needed;
+    PropertySet neededArgs;
+    setDouble(handle(neededArgs), kOfxPropTime, 0, 10.0);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionGetFramesNeeded, handle(instance), handle(neededArgs),
+                            handle(needed)) == kOfxStatOK);
+    CHECK((needed.doubles["OfxImageClipPropFrameRange_Source"] == std::vector<double>{2.0, 18.0}));
+
+    const std::string log = readLogs();
+    CHECK(logged(log, "helper", "result") == "ok");
+    CHECK(log.find("prop=OfxPropName value=\"com.github.warrencorre.RMFXMiniHost\"") != std::string::npos);
+    CHECK(log.find("page=Edit") != std::string::npos);
+    CHECK(log.find("file=\"clip.mp4\"") != std::string::npos);
+    CHECK(log.find("private folder") == std::string::npos);
+
     CHECK(plugin->mainEntry(kOfxActionDestroyInstance, handle(instance), nullptr, nullptr) == kOfxStatOK);
     CHECK(plugin->mainEntry(kOfxActionUnload, nullptr, nullptr, nullptr) == kOfxStatOK);
 }
@@ -500,6 +626,14 @@ int main(int argc, char** argv) {
     if (argc != 2) {
         std::printf("usage: mini_host <plugin.ofx>\n");
         return 2;
+    }
+    const char* logFolder = std::getenv("RMFX_PROBE_DIR");
+    if (!logFolder) {
+        std::printf("set RMFX_PROBE_DIR to a folder for the probe log\n");
+        return 2;
+    }
+    for (const auto& file : std::filesystem::directory_iterator(logFolder)) {
+        if (file.path().extension() == ".log") std::filesystem::remove(file.path());
     }
     const HMODULE module = LoadLibraryA(argv[1]);
     if (!module) {

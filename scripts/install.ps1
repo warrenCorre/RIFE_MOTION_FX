@@ -32,7 +32,11 @@ if ($Uninstall) {
     if (Test-Path -LiteralPath $target) { throw "Still present: $target" }
     Write-Host "Removed: $target"
 } else {
-    $expected = (Get-FileHash -LiteralPath "$source\$binary").Hash
-    if ((Get-FileHash -LiteralPath "$target\$binary").Hash -ne $expected) { throw 'The installed file differs.' }
+    Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
+        $installed = $target + $_.FullName.Substring($source.Length)
+        if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash) {
+            throw "The installed file differs: $installed"
+        }
+    }
     Write-Host "Installed and verified: $target"
 }

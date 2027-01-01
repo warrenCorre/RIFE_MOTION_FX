@@ -16,7 +16,7 @@ Step 1a, loading. Complete, checked in Resolve 21 Free on 2027-01-01:
 - Install and uninstall scripts that touch only our own bundle; administrator rights are needed
 - **Done when** it appears in the Effects Library of Resolve 21.2.2 Free, its control works, and it renders
 
-Step 1b, probing. The same plugin writes a log that answers:
+Step 1b, probing (probe built; not yet run in Resolve, see HOST_PROBE.md). The same plugin writes a log that answers:
 
 | # | Question | Test |
 |---|---|---|

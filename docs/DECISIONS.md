@@ -77,3 +77,11 @@ Resolve installed, and a Resolve update can change the kit.
 
 `tests/mini_host.cpp` drives the real plugin file through load, describe, create, render and unload. It catches
 crashes and wrong pixels quickly, and can later simulate repeated frames. It does not replace checks in Resolve.
+
+## D-012: Read Resolve's raw arguments in our own entry point
+
+2027-01-01. Accepted.
+
+Resolve's source frame number and current page arrive only as raw action arguments, and the kit's C++ wrapper drops
+them. The plugin factory returns its own entry point, which notes the arguments and calls the wrapper's. This needs no
+change to the kit, and Phase 2 can use it to read the source frame.

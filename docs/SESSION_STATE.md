@@ -4,10 +4,11 @@ Last updated: 2027-01-01
 
 | | |
 |---|---|
-| Stage | Phase 1: step 1a complete, step 1b not started |
-| Source code | test plugin 0.1 with one brightness control; no interpolation |
-| Build status | Release and Debug build cleanly; 2 of 2 tests pass in both |
-| Working features | loading, Test Brightness and rendering, in Resolve 21 Free (Edit and Deliver pages) |
+| Stage | Phase 1: step 1a complete; step 1b probe built, not yet run in Resolve |
+| Source code | plugin 0.2, the host probe; no interpolation |
+| Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
+| Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
+| Installed version | 0.1 |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -21,6 +22,7 @@ Last updated: 2027-01-01
 - Visual Studio Build Tools 2022 installed and tested
 - Step 1a code: CMake project, plugin, unit test, mini host test, build, install and test-clip scripts
 - Step 1a check in Resolve: installed, applied, adjusted and rendered by the user
+- Step 1b probe, readable test clip and `read_codes` tool (HOST_PROBE.md)
 
 ## Current architecture
 
@@ -36,6 +38,12 @@ tools set the timing; the plugin replaces repeated frames with RIFE frames made 
 - Possibly needed for Phase 2: Vulkan SDK
 
 ## Last successful tests
+
+2027-01-01, probe 0.2 in the mini host, Release and Debug: a simulated 25% clip is logged with the right frame numbers
+before, at and after the current time; cancelling stops the delay; the helper process answers and exits.
+
+2027-01-01: `read_codes` read all 240 frames of the probe clip correctly at 1080p and 480x270, and marked a blend of two
+frames as a blend.
 
 2027-01-01, in Resolve 21 Free: the effect is listed under Open FX and its slider changes the viewer picture. A render
 of the 240-frame test clip at Test Brightness 3.132 has 240 frames and no visible watermark in the frames viewed
@@ -59,5 +67,6 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Step 1b of DEVELOPMENT_PLAN.md, the host probe: log what Resolve gives the plugin, starting with P1 to P5. Do not
-integrate RIFE before the Phase 1 gate.
+With the user's go-ahead and Resolve closed, run `scripts\install.ps1` to replace 0.1 with the probe. Follow the test
+procedure in HOST_PROBE.md, starting with cases 1 to 3, and read the log. Then decide the Phase 1 gate. Do not
+integrate RIFE before it.
