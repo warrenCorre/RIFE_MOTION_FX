@@ -8,7 +8,7 @@ Last updated: 2027-01-01
 | Source code | plugin 0.2, the host probe; no interpolation |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
-| Installed version | 0.1 |
+| Installed version | 0.2, the probe; not yet opened in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -67,6 +67,5 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-With the user's go-ahead and Resolve closed, run `scripts\install.ps1` to replace 0.1 with the probe. Follow the test
-procedure in HOST_PROBE.md, starting with cases 1 to 3, and read the log. Then decide the Phase 1 gate. Do not
+The probe is installed. Follow the test procedure in HOST_PROBE.md, starting with cases 1 to 3, and read the log. Then decide the Phase 1 gate. Do not
 integrate RIFE before it.
