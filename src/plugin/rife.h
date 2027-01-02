@@ -1,4 +1,4 @@
-// RIFE for the plugin: converts OFX images, and runs the worker process shared by all uses of the effect in Resolve.
+// RIFE for the plugin: converts pictures, and runs the worker process shared by all uses of the effect.
 #pragma once
 
 #include "core/image.h"

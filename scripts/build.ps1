@@ -1,4 +1,4 @@
-# Builds the plugin and runs the tests. Usage: scripts\build.ps1 [-Config Release|Debug] [-Clean]
+# Builds everything and runs the tests. Usage: scripts\build.ps1 [-Config Release|Debug] [-Clean]
 param(
     [ValidateSet('Release', 'Debug')] [string]$Config = 'Release',
     [switch]$Clean
@@ -16,4 +16,4 @@ cmake --build $build
 if ($LASTEXITCODE) { throw 'Build failed.' }
 ctest --test-dir $build --output-on-failure --no-tests=error -j 4
 if ($LASTEXITCODE) { throw 'Tests failed.' }
-Write-Host "Built: $build\RIFEMotionFX.ofx.bundle"
+Write-Host "Built: $build"

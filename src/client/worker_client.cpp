@@ -91,7 +91,7 @@ struct WorkerClient::Session {
         event.reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
         if (!pipe || !event) return windowsError("cannot create a pipe for the RIFE worker");
 
-        // With this the worker also ends if Resolve itself crashes, even while it is busy.
+        // With this the worker also ends if the host itself crashes, even while it is busy.
         job.reset(CreateJobObjectW(nullptr, nullptr));
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;

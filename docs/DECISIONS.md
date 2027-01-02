@@ -2,6 +2,8 @@
 
 Newest last. Do not rewrite history: supersede an entry with a new one.
 
+D-001 to D-019 were made for the DaVinci Resolve version. D-020 says which of them still hold. Files they name that no longer exist are in the tag `resolve-0.6`.
+
 ## D-001: Resolve owns time, the plugin fills in frames
 
 2027-01-01. Proposed; confirm at the Phase 1 gate.
@@ -189,3 +191,23 @@ One such clip has been measured.
 
 **Saved projects:** Automatic is a new entry at the end of the list and the new default. The old entries keep their meaning, so an effect
 saved with "Same as timeline" behaves as before.
+
+## D-020: Move to After Effects and remove the Resolve version
+
+2027-01-02. Accepted; the user's choice.
+
+**Why:** Resolve's clip cache keeps one picture per source frame, so cached slow motion plays as choppily as without RIFE, and only Render in Place, which makes a new
+file, plays smoothly. [Measured] The user edits more comfortably in After Effects and is uninstalling Resolve. Without Resolve the OpenFX kit is gone too, so the old plugin could no
+longer be built.
+
+**Removed:** the OFX plugin, its probe and log, the fake OFX host, the position check against Resolve's source frame, the MP4/MOV frame rate reader, the installer and
+the probe results. **Recoverable** from the tag `resolve-0.6`.
+
+**Kept:** engine, worker, client, conversion, cache and held drawings. The checks of these that ran inside the fake host are now in `tests/test_rife.cpp`, and
+`tools/slow_frames.cpp` takes its place in the comparison with the CLI.
+
+**Still valid:** D-002 (without its OFX part), D-003, D-004, D-005, D-008, D-009, D-015 to D-018. **No longer:** D-001, D-006, D-007, D-010 to D-014, D-019.
+
+**Risk:** nothing has been tried in After Effects yet. If its cache drops frames as well, the probe shows it before more is built.
+
+**Alternatives:** keep both versions, which doubles the work and cannot be tested without Resolve; a new repository, which would lose the history of the shared parts.

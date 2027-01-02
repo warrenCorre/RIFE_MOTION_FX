@@ -1,12 +1,12 @@
-# After Effects: feasibility
+# After Effects: feasibility and first step
 
-Date: 2027-01-02. Evidence labels as in [RESEARCH.md](RESEARCH.md). **Nothing is built.** No SDK was downloaded, and nothing here has been tried in
+Date: 2027-01-02. Evidence labels as in [RESEARCH.md](RESEARCH.md). **Chosen on 2027-01-02 (D-020). No plugin is built yet.** No SDK was downloaded, and nothing here has been tried in
 After Effects (AE).
 
 ## Verdict
 
 Feasible on paper, and a better fit than Resolve for this effect. One thing must be proven first: that AE renders and keeps a new picture for
-every composition frame. That is where Resolve's cache failed.
+every composition frame. That is where Resolve's cache failed: it kept one picture per source frame, although its frame counter said 24 fps.
 
 ## Why it fits
 
@@ -23,18 +23,13 @@ Multi-Frame Rendering and Tips & Tricks.
 ## Proposed design
 
 The layer stays at 100% in AE. The effect has its own **Speed %** and asks for the frames around `time * speed`. Speed is then entered once, and keyframes
-on it can make ramps by adding up the speed over time. Resolve could do this only as Mode 2.
+on it can make ramps by adding up the speed over time.
 
 Do not combine it with AE's Time Stretch: the guide says that the clip's real frames can be found only without stretch or remapping, in a composition with the
 clip's frame rate. [Official]
 
-| Part | Lines | For AE |
-|---|---|---|
-| worker, worker client | 594 | unchanged |
-| timing, held drawings, hash cache, MP4/MOV reader, frame codes | 627 | nearly unchanged |
-| picture conversion | 125 | new version: AE uses alpha, red, green, blue order |
-| RIFE glue, model path, media path | 248 | small changes |
-| OFX plugin and probe | 710 | replaced by an AE plugin |
+The parts that carry over are listed in [ARCHITECTURE.md](ARCHITECTURE.md). New are the AE effect itself and the conversion of its pictures, which are in alpha, red, green, blue
+order. [Official]
 
 ## Open questions, in test order
 
@@ -51,14 +46,14 @@ New frames will take as long as in Resolve, about 0.75 s at 1080p, so a first pr
 ## What is needed
 
 - **Adobe's After Effects SDK.** The download page asks for an Adobe sign-in [Measured], which the user must do. Size and licence were not visible before sign-in.
-  Read the licence before use. Keep SDK files out of this public repository; forum users report that it forbids sharing them. [Reported]
+  Read the licence before use. Put it in `build\deps\AfterEffectsSDK`, which Git ignores. Keep SDK files out of this public repository; forum users report that it forbids sharing them. [Reported]
 - After Effects 2026 (26.0) is installed, and so are Visual Studio Build Tools 2022. The guide names Visual Studio 2019 for its samples. [Measured, Official]
 - Installing writes one plugin folder below AE's plug-in folder and needs administrator approval.
 
-## First step, if accepted
+## First step
 
-A probe like the one for Resolve: a small effect that asks for frames at `time * speed`, shows them, and logs each call. Use a clip with visible frame numbers.
+A probe: a small effect that asks for frames at `time * speed`, shows them, and logs each call. Use a clip with visible frame numbers.
 No RIFE yet.
 
 Exit test: at 25%, every composition frame gets its own call with the right source frames and position, and the second preview plays from AE's cache without new calls while
-showing a different picture for each composition frame. If this fails and no flag fixes it, stop.
+showing a different picture for each composition frame. Judge this by a recording of the viewer, not by a frame counter. If this fails and no flag fixes it, stop.

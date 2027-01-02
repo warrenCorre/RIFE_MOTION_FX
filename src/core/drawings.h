@@ -23,7 +23,7 @@ struct Change {
 };
 Change compareFrames(const Thumbnail& a, const Thumbnail& b);
 
-// Frames are counted from the source frame Resolve shows, which is 0.
+// Frames are counted from the source frame at or just before the wanted position, which is 0.
 struct Span {
     int from, to;  // draw the movement between these two; equal when the next frame is another shot
 };

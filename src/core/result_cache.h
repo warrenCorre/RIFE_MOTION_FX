@@ -1,4 +1,4 @@
-// Keeps the latest RIFE frames in memory, because Resolve asks for the same frame several times in a row.
+// Keeps the latest RIFE frames in memory, for a host that asks for the same frame several times in a row.
 #pragma once
 
 #include <cstddef>

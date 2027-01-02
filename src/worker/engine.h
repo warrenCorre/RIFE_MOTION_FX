@@ -1,4 +1,4 @@
-// RIFE inference on the GPU through ncnn. Runs only in the worker process, never inside Resolve.
+// RIFE inference on the GPU through ncnn. Runs only in the worker process, never inside the host.
 #pragma once
 
 #include <memory>

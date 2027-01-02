@@ -1,9 +1,9 @@
-"""Slows a short synthetic clip to 25% with the built plugin, in the mini host, and compares every frame with the installed
-rife-ncnn-vulkan. Needs Python, numpy, FFmpeg and a Release build. Resolve is not involved.
+"""Slows a short synthetic clip to 25% with our conversion, client and worker, and compares every frame with the installed
+rife-ncnn-vulkan. Needs Python, numpy, FFmpeg and a Release build. No editing program is involved.
 
 python tools/compare_rife.py <folder with rife-ncnn-vulkan.exe and rife-v4.6>
 
-Passes when every frame agrees to at least 55 dB and the plugin passes on the exact bytes of originals and engine. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
+Passes when every frame agrees to at least 55 dB and our worker passes on the exact bytes of originals and engine. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
 """
 import os
 import subprocess
@@ -77,14 +77,13 @@ def main():
                         "-j", "1:1:1"], check=True, capture_output=True)
         subprocess.run([release / "rife_frames.exe", cli / "rife-v4.6", str(w), str(h), work / f"{name}.bgr",
                         work / f"{name}_engine.bgr", *STEPS], check=True, capture_output=True)
-        plugin = subprocess.run([release / "mini_host.exe", release / "RIFEMotionFX.ofx.bundle/Contents/Win64/RIFEMotionFX.ofx",
-                                 str(w), str(h), work / f"{name}.bgr", work / f"{name}_plugin.bgr", "25"],
-                                env={**os.environ, "RMFX_DATA_DIR": str(data)}, capture_output=True, text=True)
-        shown = [line.split() for line in plugin.stdout.splitlines() if line.split()[0] in KINDS]
-        if plugin.returncode or [line[0] for line in shown] != KINDS[:4] * 2 + KINDS[:1] + ["same"] * 3:
-            print(f"{name} FAILED\n{plugin.stdout}")
+        ours_run = subprocess.run([release / "slow_frames.exe", str(w), str(h), work / f"{name}.bgr", work / f"{name}_ours.bgr", "25"],
+                                  env={**os.environ, "RMFX_DATA_DIR": str(data)}, capture_output=True, text=True)
+        shown = [line.split() for line in ours_run.stdout.splitlines() if line.split()[0] in KINDS]
+        if ours_run.returncode or [line[0] for line in shown] != KINDS[:4] * 2 + KINDS[:1] + ["same"] * 3:
+            print(f"{name} FAILED\n{ours_run.stdout}")
             return 1
-        ours = np.fromfile(work / f"{name}_plugin.bgr", np.uint8).reshape(12, -1)
+        ours = np.fromfile(work / f"{name}_ours.bgr", np.uint8).reshape(12, -1)
         engine = np.fromfile(work / f"{name}_engine.bgr", np.uint8).reshape(6, -1)
         exact = all((ours[i * 4] == frames[i].ravel()).all() for i in range(3))
         exact &= bool((ours[[1, 2, 3, 5, 6, 7]] == engine).all())

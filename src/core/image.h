@@ -4,7 +4,7 @@
 
 namespace rmfx {
 
-// Half-open rectangle in pixels: x1 <= x < x2, y1 <= y < y2. OFX rows run bottom-up.
+// Half-open rectangle in pixels: x1 <= x < x2, y1 <= y < y2. Rows run bottom-up.
 struct Rect {
     int x1, y1, x2, y2;
 };

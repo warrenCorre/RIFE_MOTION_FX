@@ -7,7 +7,7 @@ namespace rmfx {
 // Copies src into `window` of dst. Pixels outside src become transparent black. Nothing is written outside dst's bounds.
 void copyPixels(const ConstImage& src, const MutableImage& dst, const Rect& window);
 
-// Converts a whole image to what RIFE takes: tightly packed 8-bit BGR, top row first. OFX images are bottom-up, so this
+// Converts a whole image to what RIFE takes: tightly packed 8-bit BGR, top row first. Our images are bottom-up, so this
 // flips them. Values outside 0..1 are clipped. `bgr` must hold width * height * 3 bytes.
 void toBgr8(const ConstImage& src, unsigned char* bgr);
 
