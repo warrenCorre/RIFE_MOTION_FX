@@ -211,3 +211,18 @@ the probe results. **Recoverable** from the tag `resolve-0.6`.
 **Risk:** nothing has been tried in After Effects yet. If its cache drops frames as well, the probe shows it before more is built.
 
 **Alternatives:** keep both versions, which doubles the work and cannot be tested without Resolve; a new repository, which would lose the history of the shared parts.
+
+## D-021: Use Adobe's SDK 26.5 and keep it out of the repository
+
+2027-01-02. Accepted. The zip holds no licence file, and its source files refer to Adobe's licence agreement. The Adobe Developer Terms of Use (last updated
+June 18, 2024) cover SDKs. [Official]
+
+- Section 4.1 allows using the SDK to develop and test our own plug-ins, and passing on parts of it only inside an approved plug-in in compiled form. So no header, sample or
+  tool of Adobe goes into this public repository, and we do not copy sample code. Our own source may name the headers it needs.
+- Section 5 lets Adobe require approval before a plug-in is distributed. Read it again before giving the compiled plug-in to anyone else.
+- Section 6.6 forbids combining the SDK with software whose licence would force the SDK open, such as the GPL. Another reason against GPL code.
+- Section 6.16 forbids using Adobe's software or its output to train AI models. We only run a finished model.
+
+This is our reading, not legal advice.
+
+`PiPLtool.exe` from the SDK runs during the build. It cannot open paths with spaces, so CMake calls it with bare file names.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RIFEMotionFX LANGUAGES CXX)
+project(RIFEMotionFX LANGUAGES CXX RC)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Only 64-bit Windows is supported.")
@@ -13,7 +13,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # Logic without any types of the host, so it can be unit tested.
 add_library(rmfx_core STATIC
-  src/core/drawings.cpp src/core/frame_code.cpp src/core/frames.cpp src/core/result_cache.cpp)
+  src/core/argb.cpp src/core/drawings.cpp src/core/frame_code.cpp src/core/frames.cpp src/core/result_cache.cpp
+  src/core/retime.cpp)
 target_include_directories(rmfx_core PUBLIC src)
 target_compile_options(rmfx_core PRIVATE /W4 /WX /permissive- /EHsc)
 
@@ -99,7 +100,7 @@ else()
 endif()
 
 enable_testing()
-foreach(TEST drawings frames frame_code result_cache)
+foreach(TEST argb drawings frames frame_code result_cache retime)
   add_executable(test_${TEST} tests/test_${TEST}.cpp)
   target_link_libraries(test_${TEST} PRIVATE rmfx_core)
   target_compile_options(test_${TEST} PRIVATE /W4 /WX /permissive- /EHsc)
@@ -125,6 +126,39 @@ target_compile_options(test_rife PRIVATE /W4 /WX /permissive- /EHsc)
 set_target_properties(test_rife PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${FAKE_DIR}")
 add_dependencies(test_rife fake_worker)
 add_test(NAME rife COMMAND test_rife)
-set_tests_properties(drawings frames frame_code result_cache worker_client rife PROPERTIES TIMEOUT 60)
+set_tests_properties(argb drawings frames frame_code result_cache retime worker_client rife PROPERTIES TIMEOUT 60)
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-data")
 set_tests_properties(rife PROPERTIES ENVIRONMENT "RMFX_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")
+
+# The After Effects plug-in. Adobe's SDK must be unpacked below build/deps/AfterEffectsSDK; its files never go into this repository.
+file(GLOB AE_SDK "${DEPS_DIR}/AfterEffectsSDK/*/Examples")
+if(AE_SDK)
+  # Adobe's three steps turn the description of the plug-in into a Windows resource. Its tool cannot open paths with spaces, hence the
+  # bare file names.
+  set(PIPL "${CMAKE_BINARY_DIR}/ae_probe")
+  add_custom_command(OUTPUT "${PIPL}.rc"
+    COMMAND "${CMAKE_CXX_COMPILER}" /nologo /EP /P "/Fi${PIPL}.rr" "/I${AE_SDK}/Headers" "/I${CMAKE_SOURCE_DIR}/src"
+            "/Tc${CMAKE_SOURCE_DIR}/src/plugin/ae_probe.r"
+    COMMAND "${AE_SDK}/Resources/PiPLtool.exe" ae_probe.rr ae_probe.rrc
+    COMMAND "${CMAKE_CXX_COMPILER}" /nologo /DMSWindows /EP /P "/Fi${PIPL}.rc" "/Tc${PIPL}.rrc"
+    DEPENDS src/plugin/ae_probe.r src/plugin/ae_probe_ids.h WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" VERBATIM)
+  add_library(ae_probe MODULE src/plugin/ae_probe.cpp src/plugin/log.cpp src/plugin/paths.cpp "${PIPL}.rc")
+  target_include_directories(ae_probe SYSTEM PRIVATE "${AE_SDK}/Headers" "${AE_SDK}/Headers/SP" "${AE_SDK}/Util")
+  target_link_libraries(ae_probe PRIVATE rmfx_core)
+  target_compile_definitions(ae_probe PRIVATE MSWindows NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(ae_probe PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /WX /permissive- /EHsc /external:W0>)
+  set_target_properties(ae_probe PROPERTIES OUTPUT_NAME RIFEMotionFXProbe PREFIX "" SUFFIX .aex
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/RIFEMotionFX")
+
+  # Loads the finished plug-in the way After Effects does.
+  add_executable(test_ae_probe tests/test_ae_probe.cpp)
+  target_include_directories(test_ae_probe SYSTEM PRIVATE "${AE_SDK}/Headers" "${AE_SDK}/Headers/SP" "${AE_SDK}/Util")
+  target_link_libraries(test_ae_probe PRIVATE rmfx_core)
+  target_compile_definitions(test_ae_probe PRIVATE MSWindows NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(test_ae_probe PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
+  add_dependencies(test_ae_probe ae_probe)
+  add_test(NAME ae_probe COMMAND test_ae_probe "$<TARGET_FILE:ae_probe>")
+  set_tests_properties(ae_probe PROPERTIES TIMEOUT 60 ENVIRONMENT "RMFX_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")
+else()
+  message(STATUS "After Effects plug-in not built: Adobe's SDK is not in build/deps/AfterEffectsSDK.")
+endif()

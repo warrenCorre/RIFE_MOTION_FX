@@ -24,7 +24,7 @@ slow motion smooth with RIFE. It is not a standalone converter. Until 2027-01-02
 - Never silently change model, resolution or interpolation method.
 - No cloud services, paid APIs or CUDA dependency.
 - Do not copy GPL code (Gyroflow). Keep notices for MIT and BSD code.
-- Never commit files of Adobe's SDK.
+- Never commit files of Adobe's SDK or copy its sample code (D-021).
 - Never add AI co-author or attribution lines to commits or pull requests.
 - This repository is public. Commit with the GitHub no-reply address set in this clone's Git config; a new clone needs
   it set again. Never put the user's personal email address in commits or files.
@@ -59,7 +59,10 @@ any change to these, ncnn or the model.
 The model is set through `scripts\set_model.ps1 <model folder>`, once per computer.
 
 Tests: `frames` and `frame_code` check the pixel code; `drawings` checks held drawings and cuts; `result_cache` the cache; `worker_client` stages worker failures
-with a fake worker; `rife` runs conversion, cache, client and fake worker together. None of them says anything about AE.
+with a fake worker; `rife` runs conversion, cache, client and fake worker together; `retime` and `argb` check positions and AE's pixel formats;
+`ae_probe` loads the finished plug-in into a fake AE. None of them shows how AE itself behaves.
+
+The plug-in needs Adobe's SDK in `build\deps\AfterEffectsSDK`. `scripts\install.ps1` installs it with AE closed; its log is `%LOCALAPPDATA%\RIFEMotionFX\ae_probe_*.log`.
 
 ## Ending a session
 

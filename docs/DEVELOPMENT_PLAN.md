@@ -10,10 +10,10 @@ RIFE engine, worker, client, picture conversion, result cache, held drawings and
 
 A small effect without RIFE, described in [AFTER_EFFECTS.md](AFTER_EFFECTS.md): it asks for source frames at `time * speed`, shows them and logs every call.
 
-1. The user downloads the SDK; read its licence and choose the version for AE 26.0.
-2. Build a minimal effect, install it, and see it change the picture.
-3. Add the log and the source frames, and run the cases: 100%, 25%, 51%, a clip with a lower and a higher frame rate than the composition, keyframed
-   speed, a trimmed layer, half-resolution preview, cancelling.
+1. SDK and its terms: done (D-021).
+2. Probe effect with its log: built, and tested with a fake host only.
+3. Install it and run the cases: 100%, 25%, 51%, a clip with a lower and a higher frame rate than the composition, a trimmed layer, half-resolution
+   preview. Keyframed speed follows in phase 4, cancelling in phase 2.
 
 **Gate:** every composition frame gets its own call, and a second preview plays them all from AE's cache. Otherwise stop.
 

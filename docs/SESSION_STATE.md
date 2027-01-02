@@ -4,11 +4,11 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Moved from DaVinci Resolve to After Effects (D-020). Phase 1, the After Effects probe, has not started |
-| Source code | engine, worker, client, conversion, cache, held drawings; **no After Effects plugin yet** |
-| Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
+| Stage | Moved from DaVinci Resolve to After Effects (D-020). Phase 1: the probe effect is built, but has not run in After Effects |
+| Source code | engine, worker, client, conversion, cache, held drawings, and a probe effect; **no After Effects plugin with RIFE yet** |
+| Build status | Release and Debug build cleanly; 9 of 9 tests pass in both |
 | Working features | none in After Effects |
-| Installed version | nothing in After Effects. The old Resolve plugin 0.6 was still in `C:\Program Files\Common Files\OFX\Plugins`; the user was given the command to remove it |
+| Installed version | none; the old Resolve plugin is removed |
 | Known bugs | RIFE smears the largest drawing changes |
 | Current commit | run `git log -1` |
 
@@ -19,6 +19,7 @@ Last updated: 2027-01-02
 - Result cache found by picture contents (D-017)
 - Held drawings and cuts (D-018)
 - After Effects studied on paper ([AFTER_EFFECTS.md](AFTER_EFFECTS.md))
+- Probe effect, its timing and its pixel code, tested with a fake host; SDK terms read (D-021)
 - Resolve version finished at 0.6, tagged `resolve-0.6`, and removed from the working tree (D-020)
 
 ## Dependencies
@@ -27,14 +28,14 @@ Last updated: 2027-01-02
 - Visual Studio Build Tools 2022 17.14.47: MSVC 19.44 (v143), Windows SDK 10.0.26100, CMake 3.31.6, Ninja 1.12.1.
   Not on PATH; `scripts/msvc_env.ps1` loads them
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`
-- **Missing:** the After Effects SDK. Adobe asks for a sign-in, so the user downloads it
+- `build/deps/AfterEffectsSDK` (ignored by Git): Adobe's SDK 26.5, downloaded by the user
 
 ## Last successful tests
 
 2027-01-02, after the removal of the Resolve parts: [Measured]
 
-- 6 of 6 tests in Release and Debug.
-- `compare_rife.py` passes as before: originals and engine frames exact, 60.89 dB at worst against the installed CLI, 0.62 s per new 1080p frame.
+- 9 of 9 tests in Release and Debug, with the probe effect. `ae_probe` loads the finished plug-in into a fake After Effects.
+- `compare_rife.py`, before the probe was added, passes as before: originals and engine frames exact, 60.89 dB at worst against the installed CLI, 0.62 s per new 1080p frame.
 
 Earlier on 2027-01-02, in the Resolve version, for the parts that were kept: [Measured]
 
@@ -47,11 +48,11 @@ Earlier on 2027-01-02, in the Resolve version, for the parts that were kept: [Me
 
 ## Waiting on the user
 
-1. The After Effects SDK for version 26, downloaded from https://developer.adobe.com/after-effects/ after signing in
+1. After Effects closed, and the approval to install the probe
 2. Later: a few short anime clips (a cut, fast action, a pan behind a held character)
 
 ## Exact next task
 
-1. When the SDK is there, read its licence, and check that it allows this use.
-2. Put it in `build\deps\AfterEffectsSDK` and build the minimal probe effect described in AFTER_EFFECTS.md.
-3. Run the exit test there. Stop if After Effects does not keep every composition frame.
+1. Install the probe with `scripts\install.ps1`.
+2. Run the steps and the exit test in AFTER_EFFECTS.md, then the other cases in DEVELOPMENT_PLAN.md, phase 1.
+3. If After Effects does not load the probe, suspect the interface version of SDK 26.5 first. Stop if After Effects does not keep every composition frame.

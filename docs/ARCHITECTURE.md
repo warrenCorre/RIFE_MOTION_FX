@@ -31,10 +31,13 @@ After Effects process                        Separate process
 | effect | AE entry point, controls, source frames, position | `src/plugin` | planned |
 | `rife` | two pictures in, one picture out; worker, cache and model folder | `src/plugin/rife.*`, `paths.*` | built; takes float RGBA |
 | `drawings` | held drawings and cuts | `src/core/drawings.*` | built |
-| `frames` | picture format to engine format and back | `src/core/frames.*` | built; AE's formats are still to be added |
+| `frames` | picture format to engine format and back | `src/core/frames.*` | built |
 | cache | recent results | `src/core/result_cache.*` | built; AE may make it unnecessary |
 | `client` | start, talk to and restart the worker | `src/client` | built |
 | `worker` | protocol and inference | `src/worker` | built |
+| `retime` | source frame and fraction for a time and a constant speed | `src/core/retime.*` | built |
+| `argb` | AE's pictures in 8, 16 and 32 bit to float RGBA; copying and marking | `src/core/argb.*` | built |
+| probe | test effect without RIFE: source frames, marks, log | `src/plugin/ae_probe.*`, `log.*` | built; not yet run in AE |
 | `frame_code` | reads frame numbers drawn into the test clip | `src/core/frame_code.*` | built; for the probe |
 
 ### How the plugin and the worker talk

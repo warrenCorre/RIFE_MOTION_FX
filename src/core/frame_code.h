@@ -26,6 +26,17 @@ inline constexpr int kBlendedCode = -2;  // the strip is a mix of different fram
 
 int readFrameCode(const ConstImage& image);
 
+// Whether a cell of the strip for `code` is white.
+inline bool frameCodeCell(int code, int cell) {
+    using namespace frame_code;
+    if (cell == 0 || cell == kCells - 1) return true;
+    if (cell >= 1 && cell <= kBits) return (code >> (kBits - cell)) & 1;
+    if (cell != kBits + 1) return false;
+    int ones = 0;
+    for (int bit = 0; bit < kBits; ++bit) ones += (code >> bit) & 1;
+    return ones % 2 == 0;
+}
+
 // Hash of every eighth row. Equal images give equal values; used to see whether repeats are bit-identical.
 std::uint32_t imageSignature(const ConstImage& image);
 
