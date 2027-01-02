@@ -9,7 +9,7 @@ Last updated: 2027-01-02
 | Build status | Release and Debug build cleanly; 7 of 7 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
 | Installed version | 0.5 with rife-v4.6, installed 2027-01-02 |
-| Known bugs | none; RIFE smears the largest drawing changes (see the last tests) |
+| Known bugs | Clip Frame Rate has no way to enter other rates, such as a phone's 28 fps (workaround below); RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
 ## Completed
@@ -49,6 +49,17 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.5 in Resolve 21 Free, a 28 fps 4K phone clip at 25% on a 24 fps 1080p timeline, rendered by the user: [Measured]
+
+- **No frame was interpolated.** Clip Frame Rate was "Same as timeline", so every position failed the check and the originals were shown.
+  The log's 253 positions all fit 25% x 28 / 24 = 0.29167, and the file says 28 fps. The list does not offer 28.
+- Workaround without a new version: Speed % 29.17 with "Same as timeline" passes the check at all 253 positions (calculated from the log,
+  not yet rendered in Resolve).
+- The same clip, scaled to 1080p, in the mini host at 25% with real RIFE, 15 source frames: 42 new frames, no failure, 0.75 s each. In the 9
+  frames viewed, face, clothes and background are clean; a finger on a fast-moving hand breaks up.
+- Resolve gave the source file name when it created every effect that stayed on a clip, in both logs of 0.4 and 0.5 and the probe's. Only short-lived
+  instances, seen while dragging the effect, had none. So reading the rate from the file looks possible (untested).
 
 2027-01-02, plugin 0.5 in Resolve 21 Free, Smooth Held Drawings on, the same anime clip at 25%, rendered by the user to H.264: [Measured]
 
@@ -132,9 +143,9 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed and its render of the same clip
-with Smooth Held Drawings on is checked. Next, the user tries the switch on other shots: a cut, fast action, a pan behind a held character. Also
-one real camera clip with the switch off. Check each log and render.
+The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed. The user's camera clip needs Speed %
+29.17 as a workaround; check that render. Proposed next, waiting for the user's yes: read the clip's frame rate from the source file (part of step 6),
+checked against `SrcFrame`, with a typed rate as the fallback. Then other anime shots: a cut, fast action, a pan behind a held character.
 
 Then, in this order unless the user says otherwise: end
 `rife_worker.exe` during a render in Resolve; step 6, automatic speed.
