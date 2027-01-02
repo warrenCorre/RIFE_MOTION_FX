@@ -106,7 +106,7 @@ DaVinci Resolve process                      Separate process
 +------------------------------------+       +-----------------------------+
 | RifeMotionFX.ofx                   |       | rife_worker.exe             |
 |  plugin   OFX entry, Inspector     |       |  RIFE engine (ncnn, Vulkan) |
-|  timing   position, speed check     | ----> |  model loading              |
+|  timing   position, speed check    | ----> |  model loading              |
 |  frames   fetch, convert, cache    | <---- |  CPU fallback               |
 |  client   worker IPC, cancellation |       |                             |
 +------------------------------------+       +-----------------------------+
