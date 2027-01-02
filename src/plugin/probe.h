@@ -31,6 +31,9 @@ private:
 // The first value of a whole-number property. False when the host does not supply it.
 bool readInt(OfxPropertySetHandle props, const char* name, int& value);
 
+// The first value of a text property; empty when the host does not supply it.
+std::string readString(OfxPropertySetHandle props, const char* name);
+
 // Property values as text, comma separated; "none" when the host does not supply the property.
 std::string intProp(OfxPropertySetHandle props, const char* name);
 std::string doubleProp(OfxPropertySetHandle props, const char* name);

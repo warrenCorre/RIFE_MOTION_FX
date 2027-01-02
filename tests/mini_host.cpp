@@ -3,6 +3,7 @@
 // Resolve itself behaves.
 
 #include "check.h"
+#include "make_movie.h"
 #include "paint_code.h"
 
 #include "ofxCore.h"
@@ -331,14 +332,16 @@ OfxMultiThreadSuiteV1 g_threadSuite = {runThreads, cpuCount, threadIndex, isSpaw
                                        mutexAny,   mutexAny, mutexAny,    mutexAny};
 
 int g_messages = 0;
+std::string g_lastMessage;
 OfxStatus message(void*, const char*, const char*, const char* format, ...) {
     ++g_messages;
-    std::printf("message: ");
+    char text[1000];
     va_list args;
     va_start(args, format);
-    std::vprintf(format, args);
+    std::vsnprintf(text, sizeof text, format, args);
     va_end(args);
-    std::printf("\n");
+    g_lastMessage = text;
+    std::printf("message: %s\n", text);
     return kOfxStatOK;
 }
 OfxMessageSuiteV1 g_messageSuite = {message};
@@ -582,11 +585,13 @@ void checkSpeed(OfxPlugin* plugin, Effect& instance) {
     CHECK(g_messages == 1);
 
     CHECK(render(5, 1) == "failed" && picture(151, false));  // 50% entered for a clip at 25%
-    CHECK(g_messages == 2);
+    CHECK(g_messages == 2 && g_lastMessage.find("the speed entered does not match the clip") != std::string::npos);
 
     speed.value = 25;
     setModelFolder("C:\\some folder\\always_crashes");
     CHECK(render(1, 0) == "failed" && picture(51, false) && g_messages == 3);
+    setModelFolder("C:\\some folder\\percent_sign");  // a percent sign must arrive as it is
+    CHECK(render(1, 0) == "failed" && g_messages == 4 && g_lastMessage.find("100%s sure") != std::string::npos);
 
     setModelFolder("C:\\some folder\\slow");
     CHECK(render(1, 0) == "generated");
@@ -596,7 +601,7 @@ void checkSpeed(OfxPlugin* plugin, Effect& instance) {
     CHECK(logged(readLogs(), "render", "aborted") == "1");
     g_abort = 0;
     CHECK(render(2, 0) == "generated" && picture(101, true));
-    CHECK(g_messages == 3);
+    CHECK(g_messages == 4);
     CHECK(readLogs().find("some folder") == std::string::npos);
 
     args.ints.erase(kOfxImageEffectPropSrcFrame);  // a host other than Resolve
@@ -604,6 +609,78 @@ void checkSpeed(OfxPlugin* plugin, Effect& instance) {
     CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
     CHECK(logged(readLogs(), "render", "shown") == "failed" && picture(51, false));
     speed.value = 100;
+    source.media.clear();
+}
+
+// Clip Frame Rate on Automatic: a 28 fps clip at 25% on a 24 fps timeline, as in the user's first camera test.
+void checkFileRate(OfxPlugin* plugin, Effect& instance) {
+    constexpr int kWidth = 4, kHeight = 2;
+    std::vector<Frame> frames(257);
+    Clip& source = instance.clips[kOfxImageEffectSimpleSourceClipName];
+    Clip unused;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        frames[i] = makeFrame(kWidth, kHeight, 0, static_cast<float>(i % 16) / 16);
+        attachFrame(unused, frames[i]);
+        source.media.push_back(&frames[i]);
+    }
+    setDouble(handle(source.props), kOfxImageEffectPropFrameRate, 0, 24.0);
+    setDouble(handle(source.props), kOfxImageEffectPropFrameRange, 0, 0.0);
+    setDouble(handle(source.props), kOfxImageEffectPropFrameRange, 1, 880.0);
+    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
+    attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
+    PropertySet args = renderArgs(kWidth, kHeight);
+    setModelFolder("C:\\some folder\\good");
+    Param& clipRate = instance.params["clipFrameRate"];
+    clipRate.value = 13;
+    instance.params["speedPercent"].value = 25;
+
+    const std::filesystem::path movieFile = std::filesystem::path(std::getenv("RMFX_DATA_DIR")) / L"clip \u00f1 \u65e5.mp4";
+    const auto useFile = [&](const std::string& bytes) {
+        std::ofstream(movieFile, std::ios::binary) << bytes;
+    };
+    const auto render = [&](int time, double step) {
+        source.renderTime = time;
+        source.srcFrame = static_cast<int>(time * step);
+        setDouble(handle(args), kOfxPropTime, 0, time);
+        setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, source.srcFrame);
+        CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+        CHECK(g_imagesOut == 0);
+        return logged(readLogs(), "render", "shown");
+    };
+    const double step = 0.25 * 28 / 24;
+
+    // The file cannot be found: the timeline's rate is taken, which is wrong here.
+    const int messages = g_messages;
+    CHECK(render(100, step) == "failed" && g_messages == messages + 1);
+    CHECK(logged(readLogs(), "render", "rate_unreadable") == "1");
+    CHECK(render(100, 0.25) == "original" && render(101, 0.25) == "generated");
+
+    // Resolve names files in UTF-8.
+    useFile(movie(track("soun", 48000, {{400, 1024}}) + track("vide", 90000, {{156, 3213}, {100, 3213}, {1, 3253}})));
+    const std::string name = movieFile.u8string();
+    setString(handle(instance.props), kOfxImageEffectPropSrcFilePath, 0, name.c_str());
+    int fits = 0;
+    for (int time = 1; time < 880; time += 13) {
+        const std::string shown = render(time, step);
+        fits += shown == "generated" || shown == "cached" || shown == "original";
+    }
+    CHECK(fits == 68);
+    CHECK(logged(readLogs(), "render", "clip_fps") == "28");
+    CHECK(logged(readLogs(), "media", "frames") == "257");
+    CHECK(readLogs().find("clip \xc3\xb1") == std::string::npos);
+    CHECK(g_messages == messages + 1);
+
+    // A rate that is not in the list, typed in.
+    clipRate.value = 14;
+    instance.params["otherFrameRate"].value = 28;
+    CHECK(render(101, step) == "generated" && render(101, step) == "cached");
+    instance.params["otherFrameRate"].value = 20;
+    CHECK(render(101, step) == "failed");
+
+    instance.params["speedPercent"].value = 100;
+    clipRate.value = 13;
+    CHECK(render(5, 1) == "original");  // no speed entered yet
+    clipRate.value = 0;
     source.media.clear();
 }
 
@@ -789,6 +866,9 @@ void run(HMODULE module, const RawJob* job) {
     Param& reach = instance.params["probeReach"];
     reach.value = reach.props.ints[kOfxParamPropDefault].at(0);
     CHECK(reach.value == 0.0);
+    Param& clipRate = instance.params["clipFrameRate"];
+    CHECK(clipRate.props.ints[kOfxParamPropDefault].at(0) == 13);
+    CHECK(clipRate.props.strings[kOfxParamPropChoiceOption].at(13) == "Automatic (from the file)");
     CHECK(instance.params["smoothHolds"].props.ints[kOfxParamPropDefault].at(0) == 0);
     PropertySet createArgs;
     setString(handle(createArgs), kOfxImageEffectPropResolvePage, 0, "Edit");
@@ -840,6 +920,7 @@ void run(HMODULE module, const RawJob* job) {
     reach.value = 0;
     checkSpeed(plugin, instance);
     checkHolds(plugin, instance);
+    checkFileRate(plugin, instance);
 
     PropertySet needed;
     PropertySet neededArgs;

@@ -170,3 +170,22 @@ ARCHITECTURE.md. The movement is limited to 4 source frames, so a long still mom
 
 Off by default, because it changes the animator's timing. Cut protection belongs to the same switch, so that the plugin without it stays
 identical to the CLI.
+
+## D-019: Read the clip's frame rate from its file with our own small reader
+
+2027-01-02. Accepted. Completes D-014.
+
+**Why:** the user's first camera clip runs at 28 fps, which the list did not offer, so no frame was interpolated. Nobody should have to
+look up a clip's frame rate.
+
+**Chosen:** about 100 lines that read the index of MP4 and MOV files. On the user's own files the frame count and average rate agree with
+ffprobe for all 198 that it could read. Cut or damaged files are refused; the tests cut a file at every byte and change every byte.
+
+**Alternatives:** Windows Media Foundation, which knows more formats but loads third-party code into Resolve and does not show whether
+a clip is uneven; FFmpeg, a large dependency; starting ffprobe, which may not be installed.
+
+**Uneven clips:** the file alone does not tell whether Resolve uses a round rate or the average. The slowed length that Resolve reports does.
+One such clip has been measured.
+
+**Saved projects:** Automatic is a new entry at the end of the list and the new default. The old entries keep their meaning, so an effect
+saved with "Same as timeline" behaves as before.

@@ -4,15 +4,16 @@ A personal DaVinci Resolve effect that aims to make slow motion smooth using RIF
 entirely on the local machine.
 
 **Status: in development. Version 0.4 fills in the frames of a clip at a constant speed with RIFE. In DaVinci Resolve 21 Free it matched the
-rife-ncnn-vulkan tool on a real clip at 25%. Version 0.5 adds Smooth Held Drawings for anime, which works in Resolve on the same clip. Camera footage is tested outside Resolve only.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+rife-ncnn-vulkan tool on a real clip at 25%. Version 0.5 adds Smooth Held Drawings for anime, which works in Resolve on the same clip. Version 0.6 reads the clip's frame rate from its file; it is not yet tested in Resolve, and camera
+footage is tested outside Resolve only.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 
 1. Slow a clip with Resolve's Change Clip Speed, at one constant speed.
 2. Set its Retime Process to Nearest.
-3. Drag RIFE Motion FX onto the clip and enter the same speed in Speed %. If the clip was recorded at another frame rate than the
-   timeline, also set Clip Frame Rate. If its rate is not in the list, leave that at "Same as timeline" and enter
-   speed x clip rate / timeline rate instead: 25% of a 28 fps clip on a 24 fps timeline is 29.17.
+3. Drag RIFE Motion FX onto the clip and enter the same speed in Speed %. Leave Clip Frame Rate on Automatic: it reads the clip's
+   own rate from MP4 and MOV files. For other files, choose the rate there if it differs from the timeline's, or choose Other and type it.
+   An effect added with 0.5 or earlier may keep its old setting, so set it to Automatic once.
 4. For anime, turn on Smooth Held Drawings: it spreads each movement over the 2 or 3 frames a drawing is held, and does not blend across
    cuts.
 5. Let Resolve cache it, or render.

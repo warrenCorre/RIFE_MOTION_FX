@@ -4,12 +4,12 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 3 started: Smooth Held Drawings works in Resolve on one clip. Phase 2 open: ending the worker during a render, step 6 |
-| Source code | plugin 0.5: RIFE slow motion at one constant speed (Mode 1), optional smoothing of held drawings |
-| Build status | Release and Debug build cleanly; 7 of 7 tests pass in both |
+| Stage | Phase 3 started: Smooth Held Drawings works in Resolve on one clip. Phase 2 open: ending the worker during a render, step 6 (frame rate built, speed open) |
+| Source code | plugin 0.6: RIFE slow motion at one constant speed (Mode 1), clip frame rate read from the file, optional smoothing of held drawings |
+| Build status | Release and Debug build cleanly; 8 of 8 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
-| Installed version | 0.5 with rife-v4.6, installed 2027-01-02 |
-| Known bugs | Clip Frame Rate has no way to enter other rates, such as a phone's 28 fps (workaround below); RIFE smears the largest drawing changes (see the last tests) |
+| Installed version | 0.5 with rife-v4.6, installed 2027-01-02. **0.6 is built but not installed** |
+| Known bugs | In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
 ## Completed
@@ -33,6 +33,7 @@ Last updated: 2027-01-02
 - Worker process, client, picture conversion and their tests; connected to the plugin (D-016)
 - Mode 1: position from Speed % and Clip Frame Rate, `SrcFrame` check, result cache (D-017)
 - Smooth Held Drawings: held drawings and cuts found by comparing source frames (D-018)
+- Clip Frame Rate on Automatic, read from MP4 and MOV files, and Other to type a rate (D-019)
 
 ## Current architecture
 
@@ -49,6 +50,17 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.6, outside Resolve: [Measured]
+
+- The frame rate reader agrees with ffprobe on frame count and average rate for all 198 of the user's MP4 and MOV videos it read, in 8 ms
+  at most. It did not read 3 MKV, 1 WebM, and 15 files without a normal frame table (14 of them hold a single frame).
+- The 28 fps phone clip gives 257 frames and 28.0099 fps on average. Resolve's slowed length of 881 frames fits 28 (881.1) and not the average
+  (880.8). With 28, all 253 positions in the 0.5 log pass the check at Speed % 25; with 23.976, all 217 of the anime clip.
+- Mini host: a 257-frame clip with the same timing renders at 25% without a failed frame, from a file with non-English letters in its name.
+- `compare_rife.py` passes as before, 60.9 dB at worst.
+- Found by the tests: the message text is a printf format, so "Speed % does" came out as "Speed  224oes". Percent signs are now escaped and the
+  message no longer needs one. The garbling was seen in the mini host; what Resolve showed was not recorded.
 
 2027-01-02, plugin 0.5 in Resolve 21 Free, a 28 fps 4K phone clip at 25% on a 24 fps 1080p timeline, rendered by the user: [Measured]
 
@@ -143,11 +155,14 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed. The user's camera clip needs Speed %
-29.17 as a workaround; check that render. Proposed next, waiting for the user's yes: read the clip's frame rate from the source file (part of step 6),
-checked against `SrcFrame`, with a typed rate as the fallback. Then other anime shots: a cut, fast action, a pan behind a held character.
+Install 0.6 once the user has closed Resolve (`scripts\install.ps1`, needs administrator approval). Then the user renders the camera clip at
+25% with Speed % 25 and Clip Frame Rate on Automatic. The effect already on that clip may still say "Same as timeline". Check in the log:
+`clip_fps=28`, no `failed`, and that the file path is also there during a render, which was only measured when the effect is created.
+
+After that, other anime shots: a cut, fast action, a pan behind a held character. The user has a before/after video
+(`build/demo/before_after.mp4`, not in Git).
 
 Then, in this order unless the user says otherwise: end
-`rife_worker.exe` during a render in Resolve; step 6, automatic speed.
+`rife_worker.exe` during a render in Resolve; the rest of step 6, automatic speed.
 
 The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

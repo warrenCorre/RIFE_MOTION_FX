@@ -38,7 +38,8 @@ images received at the current time and at neighbouring times, as `frame/signatu
 `active` counts renders running at the same time; `aborted` and, in 0.2, `delay_done_ms` show cancellation. From 0.4, `shown` says
 which picture was output: `original`, `next` (the next original), `same` (both originals are equal), `generated`, `cached`, `before_cut` (held until
 another shot begins, from 0.5), `cancelled` or `failed` (with `error`). From 0.5, `from` and `to` are the two source frames the picture lies
-between, counted from `srcframe`. `step` is the number of source frames per timeline frame, `timestep` the position between the two originals, and
+between, counted from `srcframe`. From 0.6, `clip_fps` is the clip's rate used (0 for
+the timeline's), `rate_unreadable` is 1 when Automatic could not read the file, and a `media` line gives what was read from a file. `step` is the number of source frames per timeline frame, `timestep` the position between the two originals, and
 `shown_ms` the time until the picture was ready.
 
 ## Test procedure

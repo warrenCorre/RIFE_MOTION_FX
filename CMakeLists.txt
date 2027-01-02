@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RIFEMotionFX VERSION 0.5.0 LANGUAGES CXX)
+project(RIFEMotionFX VERSION 0.6.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Only 64-bit Windows is supported.")
@@ -42,7 +42,7 @@ target_compile_options(ofx_support PRIVATE /W0 /EHsc)
 
 # Logic without OFX types, so it can be unit tested.
 add_library(rmfx_core STATIC
-  src/core/drawings.cpp src/core/frame_code.cpp src/core/frames.cpp src/core/result_cache.cpp src/core/timing.cpp)
+  src/core/drawings.cpp src/core/frame_code.cpp src/core/frames.cpp src/core/media_rate.cpp src/core/result_cache.cpp src/core/timing.cpp)
 target_include_directories(rmfx_core PUBLIC src)
 target_compile_options(rmfx_core PRIVATE /W4 /WX /permissive- /EHsc)
 
@@ -58,7 +58,7 @@ endforeach()
 # The plugin, written straight into its bundle folder.
 set(BUNDLE_DIR "${CMAKE_BINARY_DIR}/RIFEMotionFX.ofx.bundle")
 add_library(RIFEMotionFX MODULE
-  src/plugin/paths.cpp src/plugin/probe.cpp src/plugin/rife.cpp src/plugin/rife_motion_fx.cpp)
+  src/plugin/media.cpp src/plugin/paths.cpp src/plugin/probe.cpp src/plugin/rife.cpp src/plugin/rife_motion_fx.cpp)
 target_link_libraries(RIFEMotionFX PRIVATE rmfx_client rmfx_core ofx_support)
 target_compile_definitions(RIFEMotionFX PRIVATE
   RMFX_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} RMFX_VERSION_MINOR=${PROJECT_VERSION_MINOR})
@@ -137,7 +137,7 @@ else()
 endif()
 
 enable_testing()
-foreach(TEST drawings frames frame_code result_cache timing)
+foreach(TEST drawings frames frame_code media_rate result_cache timing)
   add_executable(test_${TEST} tests/test_${TEST}.cpp)
   target_link_libraries(test_${TEST} PRIVATE rmfx_core)
   target_compile_options(test_${TEST} PRIVATE /W4 /WX /permissive- /EHsc)
@@ -163,6 +163,6 @@ target_compile_definitions(mini_host PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_S
 target_compile_options(mini_host PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
 add_dependencies(mini_host RIFEMotionFX fake_worker)
 add_test(NAME plugin_in_mini_host COMMAND mini_host "${TEST_BUNDLE}/RIFEMotionFX.ofx")
-set_tests_properties(drawings frames frame_code result_cache timing worker_client plugin_in_mini_host PROPERTIES TIMEOUT 60)
+set_tests_properties(drawings frames frame_code media_rate result_cache timing worker_client plugin_in_mini_host PROPERTIES TIMEOUT 60)
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-data")
 set_tests_properties(plugin_in_mini_host PROPERTIES ENVIRONMENT "RMFX_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")

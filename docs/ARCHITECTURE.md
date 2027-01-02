@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 works in Resolve with a Speed % control (0.4).
-Smooth Held Drawings (0.5) works in Resolve on one anime clip. Planned: automatic speed and Mode 2.
+Smooth Held Drawings (0.5) works in Resolve on one anime clip. Clip Frame Rate on Automatic (0.6) is tested outside Resolve only. Planned: automatic speed and Mode 2.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
@@ -49,8 +49,18 @@ For output time `t`:
 
 At Speed % 100, the default, the effect does nothing and does not complain: that is how it arrives on a clip that is already slow.
 
-The frame-rate factor is 1 for media that matches the timeline. Resolve hides the media's own rate, so the user sets it in a
-**Clip frame rate** control (default: same as timeline) until it can be read from the source file (D-014).
+The frame-rate factor is 1 for media that matches the timeline. Resolve hides the media's own rate, but names
+the source file, so **Clip Frame Rate** is on Automatic by default and reads it there (0.6, D-014, D-019):
+
+1. Read the number of frames and their durations from the index of the MP4 or MOV file (`src/core/media_rate.*`). No picture is read; it
+   takes a few milliseconds, once per file and session.
+2. An even clip has one rate. Phones record unevenly, for example 28.0099 fps on average, and Resolve ran that clip at 28. [Measured]
+   So whole numbers, the 1000/1001 rates and the average are tried, and the one that explains the clip's slowed length in Resolve is taken.
+   That length covers the whole media file, so the choice does not depend on the frame or the order of rendering.
+3. If the file cannot be read (MKV, WebM, image sequences), the timeline's rate is taken and the `SrcFrame` check decides as before. The
+   message then names this cause. The user can choose a rate from the list, or Other and type one.
+
+At Speed % 100, Automatic leaves the picture unchanged at any frame rate.
 
 This is correct for trimmed clips, because `t` counts from the start of the media. Each frame is computed on its own, so the
 result does not depend on the order in which Resolve renders.
@@ -93,7 +103,7 @@ uneven length:
 | two decimals | 240 frames | exact for only 19% |
 
 So automatic speed may be offered only where there is one answer, and Speed % remains for everything else. It also needs the
-media's frame count, which Resolve does not supply. Reading it from the source file is planned but untested. [Unverified]
+media's frame count, which Resolve does not supply. From 0.6 the plugin reads it from MP4 and MOV files, but does not use it for the speed yet.
 
 ### What the SrcFrame check catches
 
@@ -216,7 +226,7 @@ clip, an earlier effect or the preview size therefore cannot bring back a wrong 
 |---|---|
 | Interpolation model | feasible |
 | Speed % | feasible; Mode 1 |
-| Clip frame rate | feasible; needed when the media does not match the timeline |
+| Clip frame rate | built; automatic for MP4 and MOV (0.6) |
 | Keyframeable speed or source frame | feasible; Mode 2, Phase 4 |
 | Automatic speed | feasible for whole percentages once the media length is known |
 | Speed curves | Resolve's Retime Curves cannot be followed; keyframes in the plugin (Mode 2) |

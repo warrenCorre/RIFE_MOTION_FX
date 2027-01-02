@@ -5,6 +5,7 @@
 #include "core/frame_code.h"
 #include "core/frames.h"
 #include "core/timing.h"
+#include "plugin/media.h"
 #include "plugin/probe.h"
 #include "plugin/rife.h"
 
@@ -35,17 +36,22 @@ constexpr char kDescription[] =
     "same speed here. Works at one constant forward speed; ramps and reverse show Resolve's own frames.";
 constexpr char kParamSpeed[] = "speedPercent";
 constexpr char kParamClipRate[] = "clipFrameRate";
+constexpr char kParamOtherRate[] = "otherFrameRate";
 constexpr char kParamHolds[] = "smoothHolds";
 constexpr char kParamReach[] = "probeReach";
 
-// The order is saved in projects: add new rates at the end only. 0 is the timeline's own rate.
+constexpr double kFromFile = -1.0, kOther = -2.0;
+// The order is saved in projects: add new entries at the end only. 0 is the timeline's own rate.
 constexpr struct {
     const char* label;
     double fps;
 } kClipRates[] = {{"Same as timeline", 0.0}, {"23.976", 24000.0 / 1001}, {"24", 24.0},  {"25", 25.0},
                   {"29.97", 30000.0 / 1001}, {"30", 30.0},               {"48", 48.0},  {"50", 50.0},
                   {"59.94", 60000.0 / 1001}, {"60", 60.0},               {"100", 100.0}, {"119.88", 120000.0 / 1001},
-                  {"120", 120.0}};
+                  {"120", 120.0},
+                  {"Automatic (from the file)", kFromFile}, {"Other (enter below)", kOther}};
+constexpr int kDefaultRate = 13;
+static_assert(kClipRates[kDefaultRate].fps == kFromFile);
 
 std::atomic<int> g_activeRenders{0};
 std::atomic<int> g_nextInstance{1};
@@ -85,6 +91,7 @@ public:
           source_(fetchClip(kOfxImageEffectSimpleSourceClipName)),
           speed_(fetchDoubleParam(kParamSpeed)),
           clipRate_(fetchChoiceParam(kParamClipRate)),
+          otherRate_(fetchDoubleParam(kParamOtherRate)),
           smoothHolds_(fetchBooleanParam(kParamHolds)),
           reach_(fetchIntParam(kParamReach)) {}
 
@@ -107,13 +114,13 @@ public:
             OFX::throwSuiteStatusException(kOfxStatErrUnsupported);
         }
         const rmfx::MutableImage out = {dst->getPixelData(), dst->getRowBytes(), toRect(dst->getBounds())};
-        const double step = sourceStep(args.time);
-        const Shown shown = show(args, *src, step, out);
+        const Speed speed = clipSpeed(args.time);
+        const Shown shown = show(args, *src, speed, out);
         // After a cancel the host ignores the picture.
         if (shown.what == What::failed || shown.what == What::cancelled) {
             rmfx::copyPixels(view(*src), out, toRect(args.renderWindow));
         }
-        record(args, *src, active.count, step, shown, start);
+        record(args, *src, active.count, speed, shown, start);
         dst.reset();  // the host may act on the message before this returns
         src.reset();
         if (shown.what == What::failed) report(shown.error);
@@ -132,15 +139,43 @@ private:
         return kNames[static_cast<int>(what)];
     }
 
-    double sourceStep(double time) {
+    struct Speed {
+        double step;     // source frames per timeline frame
+        double clipFps;  // 0: taken to be the timeline's
+        bool unreadable = false;  // the rate should have come from the file
+    };
+
+    Speed clipSpeed(double time) {
         int choice = 0;
         clipRate_->getValueAtTime(time, choice);
-        const double fps = choice >= 0 && choice < static_cast<int>(std::size(kClipRates)) ? kClipRates[choice].fps : 0.0;
-        return rmfx::sourceStep(speed_->getValueAtTime(time), fps, fps > 0.0 ? source_->getFrameRate() : 0.0);
+        const double speed = speed_->getValueAtTime(time);
+        double fps = choice >= 0 && choice < static_cast<int>(std::size(kClipRates)) ? kClipRates[choice].fps : 0.0;
+        if (fps == 0.0) return {rmfx::sourceStep(speed, 0.0, 0.0), 0.0};
+        if (fps == kFromFile && speed == 100.0) return {1.0, 0.0};  // not set up yet
+        const double timelineFps = source_->getFrameRate();
+        if (fps == kOther) fps = otherRate_->getValueAtTime(time);
+        if (fps == kFromFile) {
+            const std::optional<rmfx::MediaRate> media = rmfx::mediaRate(sourceFile());
+            if (!media) return {rmfx::sourceStep(speed, 0.0, 0.0), 0.0, true};
+            fps = rmfx::chooseClipRate(*media, speed, timelineFps, rangeFrames());
+        }
+        return {rmfx::sourceStep(speed, fps, timelineFps), fps};
+    }
+
+    std::string sourceFile() { return probe::readString(getPropertySet().propSetHandle(), kOfxImageEffectPropSrcFilePath); }
+
+    // The length of the whole slowed media file, also when the clip is trimmed. 0 when the host does not say.
+    double rangeFrames() {
+        try {
+            const OfxRangeD range = source_->getFrameRange();
+            return range.max - range.min + 1.0;
+        } catch (...) {
+            return 0.0;
+        }
     }
 
     // Decides which picture belongs here and writes it, except when it returns `failed` or `cancelled`.
-    Shown show(const OFX::RenderArguments& args, const OFX::Image& src, double step, const rmfx::MutableImage& out) {
+    Shown show(const OFX::RenderArguments& args, const OFX::Image& src, const Speed& speed, const rmfx::MutableImage& out) {
         const rmfx::Rect window = toRect(args.renderWindow);
         const auto original = [&] {
             rmfx::copyPixels(view(src), out, window);
@@ -148,16 +183,20 @@ private:
         };
         // At normal speed every frame is an original. This is also how the effect arrives on a clip that is already slow,
         // before the speed is entered, and that is no reason to complain.
-        if (step == 1.0) return original();
+        if (speed.step == 1.0) return original();
         int sourceFrame = 0;
         if (!probe::readInt(probe::currentInArgs(), kOfxImageEffectPropSrcFrame, sourceFrame)) {
             return {What::failed, 0.0, "Resolve did not say which source frame it shows"};
         }
-        const rmfx::Placement p = rmfx::placeFrame(args.time, step, sourceFrame);
+        const rmfx::Placement p = rmfx::placeFrame(args.time, speed.step, sourceFrame);
         if (p.place == rmfx::Place::wrongSpeed) {
             return {What::failed, 0.0,
-                    "Speed % does not match the clip. Enter the speed from Change Clip Speed, and the clip's own frame rate if it "
-                    "differs from the timeline. Ramps and reverse do not work yet"};
+                    speed.unreadable
+                        ? "the speed entered does not match the clip, or the clip's frame rate differs from the timeline and could not be read "
+                          "from its file. Enter the speed from Change Clip Speed, and choose the clip's rate under Clip Frame Rate. "
+                          "Ramps and reverse do not work yet"
+                        : "the speed entered does not match the clip. Enter the speed from Change Clip Speed, and set Clip Frame Rate to "
+                          "Automatic or to the clip's own rate. Ramps and reverse do not work yet"};
         }
         try {
             const bool smooth = smoothHolds_->getValueAtTime(args.time);
@@ -219,13 +258,15 @@ private:
             if (!reported.insert(error).second) return;
         }
         try {
-            sendMessage(OFX::Message::eMessageError, "", "RIFE Motion FX shows original frames: " + error + ".");
+            std::string text = "RIFE Motion FX shows original frames: " + error + ".";
+            for (size_t i = 0; (i = text.find('%', i)) != std::string::npos; i += 2) text.insert(i, 1, '%');  // a printf format
+            sendMessage(OFX::Message::eMessageError, "", text);
         } catch (...) {
             // The host has no messages. The log has it.
         }
     }
 
-    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, double step,
+    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, const Speed& speed,
                 const Shown& shown, double start) {
         const OfxPropertySetHandle in = probe::currentInArgs();
         const OfxPropertySetHandle clip = source_->getPropertySet().propSetHandle();
@@ -247,7 +288,9 @@ private:
             .add("fps", probe::doubleProp(clip, kOfxImageEffectPropFrameRate))
             .add("unmapped_fps", probe::doubleProp(clip, kOfxImageEffectPropUnmappedFrameRate))
             .add("here", describeImage(src))
-            .add("step", step)
+            .add("step", speed.step)
+            .add("clip_fps", speed.clipFps)
+            .add("rate_unreadable", speed.unreadable)
             .add("timestep", shown.timestep)
             .add("from", shown.span.from)
             .add("to", shown.span.to)
@@ -280,6 +323,7 @@ private:
     OFX::Clip* source_;
     OFX::DoubleParam* speed_;
     OFX::ChoiceParam* clipRate_;
+    OFX::DoubleParam* otherRate_;
     OFX::BooleanParam* smoothHolds_;
     OFX::IntParam* reach_;
     const int instance_ = g_nextInstance++;
@@ -344,11 +388,25 @@ public:
         OFX::ChoiceParamDescriptor* rate = desc.defineChoiceParam(kParamClipRate);
         rate->setLabels("Clip Frame Rate", "Clip Frame Rate", "Clip Frame Rate");
         rate->setScriptName(kParamClipRate);
-        rate->setHint("Change this only if the clip was recorded at another frame rate than the timeline.");
+        rate->setHint("The rate the clip was recorded at. Automatic reads it from MP4 and MOV files; for other files "
+                      "it takes the timeline's rate, so choose the clip's rate here if that differs.");
         for (const auto& choice : kClipRates) rate->appendOption(choice.label);
-        rate->setDefault(0);
+        rate->setDefault(kDefaultRate);
         rate->setAnimates(false);
         page->addChild(*rate);
+
+        OFX::DoubleParamDescriptor* other = desc.defineDoubleParam(kParamOtherRate);
+        other->setLabels("Other Frame Rate", "Other Frame Rate", "Other Frame Rate");
+        other->setScriptName(kParamOtherRate);
+        other->setHint("Used only when Clip Frame Rate is set to Other.");
+        other->setDefault(30.0);
+        other->setRange(1.0, 1000.0);
+        other->setDisplayRange(1.0, 240.0);
+        other->setIncrement(1.0);
+        other->setDigits(3);
+        other->setDoubleType(OFX::eDoubleTypePlain);
+        other->setAnimates(false);
+        page->addChild(*other);
 
         OFX::BooleanParamDescriptor* holds = desc.defineBooleanParam(kParamHolds);
         holds->setLabels("Smooth Held Drawings", "Smooth Held Drawings", "Smooth Held Drawings");

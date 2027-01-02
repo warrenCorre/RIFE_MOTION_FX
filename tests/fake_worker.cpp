@@ -34,6 +34,7 @@ int wmain(int argc, wchar_t** argv) {
         if (mode == L"no_model") return "model file missing or empty";
         if (mode == L"load_crash") TerminateProcess(GetCurrentProcess(), 3);
         if (mode == L"load_hangs") Sleep(INFINITE);
+        if (mode == L"percent_sign") return "100%s sure";
         if (mode == L"slow_load") Sleep(600);
         return {};
     };
