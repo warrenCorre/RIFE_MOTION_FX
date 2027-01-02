@@ -171,6 +171,13 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
+**Undecided: After Effects or Resolve.** The user misses AE's playback and asked what an AE version needs. The answer is in
+[AFTER_EFFECTS.md](AFTER_EFFECTS.md): feasible on paper, nothing built. If they choose it, start with the probe described there; the user must sign in at
+Adobe to get the SDK. If they stay with Resolve, first try to declare the output as frame-varying (`getClipPreferences`, `setOutputFrameVarying`), which may make
+Resolve's cache keep every frame. Untested.
+
+For Resolve:
+
 0.6 works on the camera clip (see the last tests). For smooth playback
 in the timeline, use Render in Place; Resolve's clip cache cannot hold the new frames. Possible later, if the extra step is a nuisance:
 

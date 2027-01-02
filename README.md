@@ -71,4 +71,5 @@ clip with visible frame numbers in `build\test-media`.
 - [Technical limitations](docs/TECHNICAL_LIMITATIONS.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Decisions](docs/DECISIONS.md)
+- [After Effects feasibility](docs/AFTER_EFFECTS.md)
 - [Instructions for coding agents](AGENTS.md)
