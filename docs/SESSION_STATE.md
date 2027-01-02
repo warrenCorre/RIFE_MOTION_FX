@@ -8,7 +8,7 @@ Last updated: 2027-01-02
 | Source code | plugin 0.4: RIFE slow motion at one constant speed (Mode 1) |
 | Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
 | Working features | in Resolve: loading and rendering (0.1, 0.2). Outside Resolve only: RIFE slow motion (0.4) |
-| Installed version | 0.2, the probe; 0.4 has not been installed or tried in Resolve |
+| Installed version | 0.4 with rife-v4.6, installed 2027-01-02; not yet tried in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -105,7 +105,7 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 The check of step 5 in Resolve:
 
-1. With Resolve closed: `scripts\install.ps1` (administrator approval), then `scripts\set_model.ps1 <rife-v4.6 folder>`.
+1. Done 2027-01-02: installed, model folder set.
 2. The user slows a real 1080p clip of a few seconds to 25% with Change Clip Speed, Retime Process Nearest, applies the effect, sets
    Speed % to 25 and renders it. Ask for lossless or high-quality output, and for the source clip.
 3. From the log: every frame `generated`, `original`, `cached` or `same`; time per frame next to Resolve.
