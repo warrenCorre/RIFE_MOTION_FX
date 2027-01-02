@@ -9,7 +9,7 @@ Last updated: 2027-01-02
 | Build status | Release and Debug build cleanly; 8 of 8 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
 | Installed version | 0.6 with rife-v4.6, installed 2027-01-02, works in Resolve on one camera clip |
-| Known bugs | In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
+| Known bugs | **Resolve's render cache keeps one picture per source frame, so cached playback is as choppy as without RIFE** (exports are not affected); In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
 ## Completed
@@ -55,9 +55,12 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 
 - The frame rate was read from the file inside Resolve (28 fps, 7 ms). All 252 frames of the clip: 241 RIFE frames, 11 originals, no failure,
   median 0.75 s per new frame.
-- **Resolve's render cache works with the plugin.** Filling it took 199 s for the 10.5 s clip. After that the bar above the clip is blue, playback
-  stayed at 24 fps in every look at Resolve's own counter, and the plugin was not called again. Without the cache, a run of 40 renders took
-  33 s, about 1.2 per second: that is the lag the user saw.
+- **Resolve's render cache does not work for this effect.** (An earlier version of this note said it did, from Resolve's frame counter alone.)
+  Filling it rendered all 252 frames in 199 s and turned the bar blue. Playback then runs at 24 fps by the counter, but a recording of
+  the viewer shows only 7 picture changes per second. Compared with an export, each picture shown is the RIFE frame for the *last* timeline
+  frame of its source frame (positions 28.88, 29.75, 30.92, 31.79 ...). So the cache holds one picture per source frame, and later frames
+  replace earlier ones.
+- Without the cache, a run of 40 renders took 33 s, about 1.2 per second.
 - 0.5 with the workaround Speed % 29.17: the user's export has 252 RIFE frames and no failure, and no two neighbouring frames are equal.
 - Not checked: an export with 0.6, and the new frames by eye at full size.
 
@@ -165,8 +168,15 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-0.6 works on the camera clip (see the last tests). The user finds playback less smooth than in After Effects; the likely causes are playing
-before the cache is full and the 24 fps timeline. Wait for what they see now that the clip is cached.
+0.6 works on the camera clip (see the last tests). **Smooth playback is the
+open problem:** Resolve's clip cache cannot hold the new frames. Test in this order, with the recording and comparison used above:
+
+1. Render in Place: makes a new media file, so it should keep every timeline frame. Untested.
+2. A compound clip around the slowed clip: its own frames match the timeline's. Untested; the inner clip's cache may still get in the way.
+3. Render Cache off, and a larger cache in the plugin (memory or disk). A cached 1080p frame takes about 30 ms now, out of 42 ms at 24 fps,
+   so this needs a faster lookup.
+
+Exports must not use "Use render cached images" (Deliver, Advanced Settings): they would probably get the same wrong pictures. [Unverified]
 
 After that, other anime shots: a cut, fast action, a pan behind a held character. The user has a before/after video
 (`build/demo/before_after.mp4`, not in Git).
