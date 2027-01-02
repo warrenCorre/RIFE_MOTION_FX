@@ -15,6 +15,7 @@ Evidence labels are defined in RESEARCH.md.
 | Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
 | Fetching other times returns consecutive source frames, not the slowed stream | [Measured] | The position is calculated from the speed (D-013) |
 | `SrcFrame` is whole and covers only the frame being rendered | [Measured] | The user enters the speed; automatic only for some clips |
+| Resolve hides the media's own frame rate | [Measured] | The user sets it when it differs from the timeline |
 | Resolve's speed ramps and curves cannot be followed | [Measured] | Original frames and a message; Mode 2 in Phase 4 |
 | Resolve does not offer the OFX Retimer context | [Measured] | Filter context only |
 | The compiler, CMake and Ninja are not on PATH | [Measured] | Run `vcvars64.bat` before building |
@@ -35,8 +36,9 @@ Evidence labels are defined in RESEARCH.md.
    and reverse.
 3. Can a filter fetch frames outside the trimmed range (handles)? **Answered:** yes, at both
    ends.
-4. Does Resolve tolerate a render call that takes a second or more, and does it cancel promptly?
-5. Does Resolve call render on several threads at once? **Not seen** in two exports on the Edit page.
+4. Does Resolve tolerate a render call that takes a second or more, and does it cancel promptly? **Partly:** 3 s per frame is
+   tolerated; no cancel was ever seen.
+5. Does Resolve call render on several threads at once? **Not seen** on the Edit page.
 6. How smooth do ramps look when run lengths are whole frames?
 7. How much does inference slow down while Resolve is using the same GPU?
 8. Does the worker start and communicate normally from inside Resolve? **Answered:** a small helper process does.
@@ -46,7 +48,8 @@ Evidence labels are defined in RESEARCH.md.
 Questions 1 to 3 and 9 settled the Phase 1 gate (D-013). New questions from it:
 
 10. Can the plugin read the media's frame count, for automatic speed?
-11. How does media with a different frame rate from the timeline arrive?
+11. How does media with a different frame rate from the timeline arrive? **Answered:** as its own frames, stepped at
+   `speed * media fps / timeline fps`; the media's rate is not supplied (D-014).
 12. How far from the current frame can the plugin fetch? Measured up to 8 frames; ramps need more.
 
 ## Hardware

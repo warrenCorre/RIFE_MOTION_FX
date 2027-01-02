@@ -4,7 +4,7 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, step 1: cases 8 and 9 ready to run in Resolve; worker not started |
+| Stage | Phase 2, step 1 done; step 2 (worker) waits for download approval |
 | Source code | plugin 0.2, the host probe; no interpolation |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
@@ -27,6 +27,7 @@ Last updated: 2027-01-02
 - Step 1b cases 4 to 6 (ramp, reverse, trimmed) rendered and analysed
 - Phase 1 gate: Mode 1 at constant speed, position calculated from the speed (D-013)
 - Fake host corrected to return consecutive source frames, as Resolve does; 3 of 3 tests pass in Release and Debug
+- Step 1b cases 8 and 9 (3 s per frame, 30 fps media) rendered by the user and analysed (D-014)
 
 ## Current architecture
 
@@ -43,6 +44,9 @@ separate worker process. See ARCHITECTURE.md.
 - Possibly needed for Phase 2: Vulkan SDK
 
 ## Last successful tests
+
+2027-01-02, probe 0.2 in Resolve 21 Free: 3-second frames are tolerated and exported correctly; 30 fps media on a 24 fps timeline follows
+`time * speed * 30 / 24`. All 720 frames of the render are as expected.
 
 2027-01-02, probe 0.2 in Resolve 21 Free: a 1466-frame render of a ramp, a reversed clip and a trimmed clip agrees with the log
 on every frame. At constant speed the source position is `time * speed`, also when trimmed.
@@ -79,9 +83,9 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-1. Cases 8 and 9 in HOST_PROBE.md (slow render, 30 fps clip). The user does the clicks in Resolve; read the log afterwards.
-2. Ask the user before downloading the ncnn full source `20261020` (24.7 MB) and the rife-ncnn-vulkan source at `a7532fc` (0.6 MB, without
-   its models). Then build the worker with our own CMake file, without the Vulkan SDK, and compare it with the installed CLI.
+1. Ask the user before downloading the ncnn full source `20261020` (24.7 MB) and the rife-ncnn-vulkan source at `a7532fc` (0.6 MB, without
+   its models).
+2. Build the worker with our own CMake file, without the Vulkan SDK, and compare it with the installed CLI.
    The rife-v4.6 model is already on the machine.
 
 Case 7 (Color page) is open and does not block Phase 2.

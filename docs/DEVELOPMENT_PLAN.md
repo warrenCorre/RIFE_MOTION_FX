@@ -16,7 +16,7 @@ Step 1a, loading. Complete, checked in Resolve 21 Free on 2027-01-01:
 - Install and uninstall scripts that touch only our own bundle; administrator rights are needed
 - **Done when** it appears in the Effects Library of Resolve 21.2.2 Free, its control works, and it renders
 
-Step 1b, probing (cases 1 to 6 measured 2027-01-02, cases 7 and 8 open; results in HOST_PROBE.md). The same plugin writes a log that answers:
+Step 1b, probing (all cases but 7 measured 2027-01-02; results in HOST_PROBE.md). The same plugin writes a log that answers:
 
 | # | Question | Test |
 |---|---|---|
@@ -34,18 +34,18 @@ Step 1b, probing (cases 1 to 6 measured 2027-01-02, cases 7 and 8 open; results 
 Test media is generated with FFmpeg and has a visible frame number on each frame.
 
 **Gate: decided 2027-01-02.** Mode 1 at constant speed, with the position calculated from the speed (D-013). Ramps move to Mode 2 in
-Phase 4. Still open: P7 (Color page), and P8 and P9 in part (cancellation, slow renders). P9 is the first task of Phase 2.
+Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
 
 ## Phase 2: RIFE integration
 
-1. Probe a slow render and a 30 fps clip on a 24 fps timeline (HOST_PROBE.md, cases 8 and 9). Not run yet. The fake host now
-   returns consecutive source frames, as Resolve does (done 2027-01-02).
+1. Done 2027-01-02: probe a slow render and a 30 fps clip on a 24 fps timeline (HOST_PROBE.md, cases 8 and 9), and make the fake
+   host return consecutive source frames, as Resolve does.
 2. Build the worker from upstream RIFE source and ncnn. Try current ncnn first, because it may not need the
    Vulkan SDK; otherwise ask the user before installing the SDK.
 3. Check the worker against the installed CLI on the same frames with rife-v4.6. Agree a PSNR threshold
    after measuring how much the CLI varies between its own runs.
 4. Connect plugin and worker; flip, pad, crop; cancellation, time-out and restart.
-5. Implement Mode 1 at constant speed with the Speed % control and the `SrcFrame` check.
+5. Implement Mode 1 at constant speed with the Speed % and Clip frame rate controls, the `SrcFrame` check and a small result cache.
 6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 
 **Done when** a real clip at 25% in Resolve matches the CLI result for the same frames, by measurement and by
@@ -60,7 +60,7 @@ model comparison. rife-v4.18 is the first candidate; downloading it needs approv
 
 ## Phase 4: retiming controls
 
-Ramps through Mode 2 (probe distant fetches first), reverse playback, mixed frame rates, and guidance in the plugin
+Ramps through Mode 2 (probe distant fetches first), reverse playback, and guidance in the plugin
 when Retime Process is not set to Nearest.
 
 ## Phase 5: performance and quality

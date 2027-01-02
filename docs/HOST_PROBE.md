@@ -1,8 +1,8 @@
 # Host probe (Phase 1, step 1b)
 
 Plugin 0.2 records what Resolve gives it. It does not interpolate. Status: **cases 1 to 3 measured in
-Resolve on 2027-01-02; so were cases 4 to 6; cases 7
-and 8 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
+Resolve on 2027-01-02; so were cases 4 to 6, 8 and 9;
+case 7 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
 answered; `core/frame_code` and `tools/read_codes` stay useful for checking renders.
 
 ## Controls
@@ -119,3 +119,22 @@ the 31-frame gap between two clips.
   start offset is known only to within half a frame.
 - **Ramps:** one render does not reveal the position. The whole `time -> SrcFrame` list of a clip does, but the plugin only
   sees it one rendered frame at a time.
+
+## Results, cases 8 and 9
+
+2027-01-02, same setup, one render of 720 frames that all have the expected number. All [Measured].
+
+**Case 8, Probe Delay 3000, one second of a 100% clip (P8, P9):**
+
+- Resolve waited for every frame. 99 renders took 3.0 to 3.5 s each, and the 24 exported frames are complete and in order.
+- Still one render at a time, on one thread.
+- `abort()` never reported a cancel, although the playhead was moved and the clip played. Whether any move fell inside a wait was not
+  recorded, so do not rely on cancellation in either direction.
+- Resolve asks for the same frame again, up to four times in a row with nothing changed, and renders every frame again on export.
+
+**Case 9, 30 fps media at 50% on a 24 fps timeline:**
+
+- Source frame = `floor(time * 0.625)` in all 562 renders, and 0.625 = 50% x 30 / 24. With 0.5 alone, 550 of them would be wrong.
+- Fetching `time + k` still returns `SrcFrame + k` in the media's own frames (8,992 fetches, no exception).
+- The range is 480 frames for 300 source frames, which again gives 0.625.
+- The clip reports 24 fps, mapped and unmapped. The plugin is not told that the media is 30 fps.

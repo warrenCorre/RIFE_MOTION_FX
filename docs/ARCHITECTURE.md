@@ -41,9 +41,12 @@ Plugin outputs         25   .25   .50   .75    26
 
 For output time `t`:
 
-1. `position = t * speed`; `s = floor(position)`; `timestep = position - s`
+1. `position = t * speed * (media fps / timeline fps)`; `s = floor(position)`; `timestep = position - s`
 2. Check that `s` equals `SrcFrame`. If not, output the original frame and report it.
 3. Output the original at timestep 0, otherwise `RIFE(fetch(t), fetch(t + 1), timestep)`.
+
+The frame-rate factor is 1 for media that matches the timeline. Resolve hides the media's own rate, so the user sets it in a
+**Clip frame rate** control (default: same as timeline) until it can be read from the source file (D-014).
 
 This is correct for trimmed clips, because `t` counts from the start of the media. Each frame is computed on its own, so the
 result does not depend on the order in which Resolve renders.
@@ -53,8 +56,9 @@ above 100% should do anything is open.
 
 ### Automatic speed (after the Speed % control works)
 
-`speed = media frames / range length`, rounded to the simplest percentage that fits. Calculated against the rounding rule seen in
-the probe, which rests on one clip with an uneven length:
+`speed * frame-rate factor = media frames / range length`; with a factor of 1, the speed is that value rounded
+to the simplest percentage that fits. Calculated against the rounding rule seen in the probe, which rests on one clip with an
+uneven length:
 
 | Speeds | Media length | Result |
 |---|---|---|
@@ -82,7 +86,6 @@ The message must say that the speed does not match.
 
 - **Ramps and curves.** The position inside a ramp is unknown. The plugin outputs Resolve's frames and says so. See Mode 2.
 - **Reverse.** Same idea counting down, with a start offset known to within half a frame. Phase 4.
-- **Media whose frame rate differs from the timeline.** Not probed. Must be probed before it is supported.
 
 ## Mode 2: Plugin Speed (for ramps, Phase 4)
 
@@ -148,7 +151,8 @@ the worker causes trouble this decision can be reversed behind the `client` inte
 
 1. Signatures: tiny, keyed by time and render scale.
 2. Source frames: a few only. A 1080p float RGBA frame is 32 MB.
-3. Results: small RAM cache with a fixed byte budget.
+3. Results: small RAM cache with a fixed byte budget. Needed from the first version: Resolve asks for the same frame up to
+   four times in a row. [Measured]
 4. Finished effect: Resolve's own render cache, or Render in Place.
 
 A plugin disk cache is postponed until measurements show that Resolve's cache is not enough.
@@ -160,7 +164,7 @@ Every key includes time, render scale, model and the settings that affect pixels
 - Any failure outputs the nearest original frame and reports it once through the OFX message suite.
 - A "Show Problems" switch marks held, cut or failed frames so they can be inspected.
 - Never blend or switch models silently.
-- Check `abort()` before inference and while waiting for the worker.
+- Check `abort()` before inference and while waiting for the worker, but do not depend on it: the probe never saw a cancel.
 
 ## Inspector feasibility
 
@@ -168,6 +172,7 @@ Every key includes time, render scale, model and the settings that affect pixels
 |---|---|
 | Interpolation model | feasible |
 | Speed % | feasible; Mode 1 |
+| Clip frame rate | feasible; needed when the media does not match the timeline |
 | Keyframeable speed or source frame | feasible; Mode 2, Phase 4 |
 | Automatic speed | feasible for whole percentages once the media length is known |
 | Speed curves | Resolve's Retime Curves cannot be followed; keyframes in the plugin (Mode 2) |

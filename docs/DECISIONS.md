@@ -109,3 +109,12 @@ keyframes in the plugin. The user enters the speed twice, and must update Speed 
 
 **Affected:** `timing` gets simpler. Nothing already built changes, except that the slowed clip in `tests/mini_host.cpp` imitated the
 old assumption. It was corrected on the same day.
+
+## D-014: Include the media's frame rate in the position
+
+2027-01-02. Accepted. Extends D-013.
+
+A 30 fps clip on a 24 fps timeline advances by `speed * 30 / 24` source frames per output frame, and Resolve reports 24 fps for it.
+Speed % alone would fail the `SrcFrame` check on nearly every frame. The plugin gets a Clip frame rate control, defaulting to the
+timeline's rate. Reading the rate from the source file comes later, with automatic speed. Alternative: one combined
+"source frames per output frame" value, which needs no second control but is hard for a user to work out.
