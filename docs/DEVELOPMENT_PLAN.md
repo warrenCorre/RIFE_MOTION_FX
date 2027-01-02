@@ -16,7 +16,7 @@ Step 1a, loading. Complete, checked in Resolve 21 Free on 2027-01-01:
 - Install and uninstall scripts that touch only our own bundle; administrator rights are needed
 - **Done when** it appears in the Effects Library of Resolve 21.2.2 Free, its control works, and it renders
 
-Step 1b, probing (cases 1 to 3 measured 2027-01-02, cases 4 to 8 open; results in HOST_PROBE.md). The same plugin writes a log that answers:
+Step 1b, probing (cases 1 to 6 measured 2027-01-02, cases 7 and 8 open; results in HOST_PROBE.md). The same plugin writes a log that answers:
 
 | # | Question | Test |
 |---|---|---|

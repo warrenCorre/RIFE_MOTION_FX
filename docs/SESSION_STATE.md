@@ -4,7 +4,7 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 1: step 1a complete; step 1b cases 1 to 3 measured in Resolve, cases 4 to 8 open |
+| Stage | Phase 1: step 1a complete; step 1b cases 1 to 6 measured in Resolve, cases 7 and 8 open |
 | Source code | plugin 0.2, the host probe; no interpolation |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
@@ -24,6 +24,7 @@ Last updated: 2027-01-02
 - Step 1a check in Resolve: installed, applied, adjusted and rendered by the user
 - Step 1b probe, readable test clip and `read_codes` tool (HOST_PROBE.md)
 - Step 1b cases 1 to 3 (100%, 51%, 25%) rendered by the user and analysed
+- Step 1b cases 4 to 6 (ramp, reverse, trimmed) rendered and analysed
 
 ## Current architecture
 
@@ -40,6 +41,9 @@ showed that the planned way of finding the timing does not work. See ARCHITECTUR
 - Possibly needed for Phase 2: Vulkan SDK
 
 ## Last successful tests
+
+2027-01-02, probe 0.2 in Resolve 21 Free: a 1466-frame render of a ramp, a reversed clip and a trimmed clip agrees with the log
+on every frame. At constant speed the source position is `time * speed`, also when trimmed.
 
 2027-01-02, probe 0.2 in Resolve 21 Free: a 720-frame render of three clips has the expected source frame in every position.
 `SrcFrame` is correct at each speed; neighbouring fetches return consecutive source frames; Retimer is not offered; the
@@ -73,6 +77,8 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Run cases 4 to 6 in HOST_PROBE.md (ramp, reverse, trimmed) and read the log. The question is how to find the exact
-position between two source frames. Candidates: work it out from the clip's range and `SrcFrame`; a Speed % control that
-the user sets to match the clip. Ramps may need something else. Then decide the Phase 1 gate. Do not integrate RIFE before it.
+Decide the Phase 1 gate: how the plugin learns the exact position between two source frames. At constant speed it needs only
+the speed. Candidates: work it out from the clip's range, the media's frame count and `SrcFrame`; or a Speed % control that the
+user sets to match the clip, checked against `SrcFrame`. Ramps need a separate answer, or wait for Phase 4. Update ARCHITECTURE.md and
+DECISIONS.md. Cases 7 and 8 (Color page, slow renders) are open; slow renders matter before RIFE is connected. Do not
+integrate RIFE before the gate.

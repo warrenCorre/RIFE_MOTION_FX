@@ -108,8 +108,8 @@ conformed clips included". [Reported] `rife-ofx` does not use it, and had to inf
 pixels instead.
 
 `SrcFrame` is an integer and covers only the frame being rendered. It does not give the fractional
-position, which the plugin has to reconstruct (see ARCHITECTURE.md). Confirmed in Resolve 21.2.2 Free at constant speed,
-where neighbouring fetches return consecutive source frames (HOST_PROBE.md). [Measured]
+position, which the plugin has to reconstruct (see ARCHITECTURE.md). Confirmed in Resolve 21.2.2 Free for constant speeds, a ramp
+and reverse, where neighbouring fetches return consecutive source frames (HOST_PROBE.md). [Measured]
 
 The C++ support library does not wrap these properties; they must be read through the property suite.
 

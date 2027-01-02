@@ -4,8 +4,8 @@ A personal DaVinci Resolve effect that aims to make slow motion smooth using RIF
 entirely on the local machine.
 
 **Status: a test plugin with one brightness control loads, works and renders in DaVinci Resolve 21 Free. There is no
-frame interpolation yet. Version 0.2 records how Resolve delivers frames; constant speeds have been measured,
-ramps, reverse and trims have not.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+frame interpolation yet. Version 0.2 records how Resolve delivers frames; constant speeds, a ramp,
+reverse and a trimmed clip have been measured.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 

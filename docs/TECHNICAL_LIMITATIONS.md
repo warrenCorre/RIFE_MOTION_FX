@@ -30,16 +30,17 @@ Evidence labels are defined in RESEARCH.md.
 
 1. Does Edit page **speed change** reach the filter as repeated frames? **Answered:** only the current picture repeats;
    its neighbours are consecutive source frames.
-2. Is `SrcFrame` supplied on the Edit page for retimed clips? **Answered:** yes at constant speed; ramps and reverse
-   are untested.
-3. Can a filter fetch frames outside the trimmed range (handles)? **Partly:** after the visible end, yes; before a
-   trimmed start is untested.
+2. Is `SrcFrame` supplied on the Edit page for retimed clips? **Answered:** yes, also in ramps
+   and reverse.
+3. Can a filter fetch frames outside the trimmed range (handles)? **Answered:** yes, at both
+   ends.
 4. Does Resolve tolerate a render call that takes a second or more, and does it cancel promptly?
 5. Does Resolve call render on several threads at once? **Not seen** in two exports on the Edit page.
 6. How smooth do ramps look when run lengths are whole frames?
 7. How much does inference slow down while Resolve is using the same GPU?
 8. Does the worker start and communicate normally from inside Resolve? **Answered:** a small helper process does.
-9. Where can the exact position between two source frames come from, above all inside a ramp?
+9. Where can the exact position between two source frames come from? At constant speed it is `time * speed`, so the exact
+   speed is needed. Inside a ramp there is no answer yet.
 
 Mode 1 as first designed does not work (question 1). Question 9 decides what replaces it.
 

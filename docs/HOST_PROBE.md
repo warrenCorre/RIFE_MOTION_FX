@@ -1,7 +1,8 @@
 # Host probe (Phase 1, step 1b)
 
 Plugin 0.2 records what Resolve gives it. It does not interpolate. Status: **cases 1 to 3 measured in
-Resolve on 2027-01-02; cases 4 to 8 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
+Resolve on 2027-01-02; so were cases 4 to 6; cases 7
+and 8 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
 answered; `core/frame_code` and `tools/read_codes` stay useful for checking renders.
 
 ## Controls
@@ -55,8 +56,8 @@ Clip: `build\test-media\probe_24fps.mp4` from `scripts\make_test_clip.ps1`, on a
 ## Results, cases 1 to 3
 
 2027-01-02, Resolve 21.2.2 Free, Edit page, 1080p24, whole media in use. All [Measured]. Case 2 ran at 51%, not 50%:
-both the log and the rendered file fit 51% exactly. The log does not show the Retime Process setting; no frame arrived
-blended.
+both the log and the rendered file fit 51% exactly. Retime Process was Nearest on the clips checked in the Inspector,
+and no frame arrived blended.
 
 At 25%, for the picture shown at time 59 (source frame 14):
 
@@ -80,7 +81,7 @@ source frame got   12   13   14   15   16      not 14 14 14 15 15
 
 Further facts:
 
-- Time starts at 0 for each clip, not at its place on the timeline.
+- Time does not depend on the clip's place on the timeline. It counts slowed frames from the start of the *media*; see case 6.
 - The clip's frame range is the slowed length of the media: 240, 470 and 960 frames for 240 source frames at 100%, 51%
   and 25%. The unmapped range is always 0,0, so the plugin is not told the source length.
 - A source frame had the same pixels whether it was the current picture or a neighbour (11,304 comparisons in one export),
@@ -91,4 +92,29 @@ Further facts:
 
 The two originals on either side of any output frame are directly available: times `t` and `t + 1`. What is missing is how
 far between them the output frame lies. Resolve gives only the whole source frame number, and only for the frame
-being rendered. Cases 4 to 6 must show whether that position can be worked out for ramps, reverse and trimmed clips.
+being rendered. Cases 4 to 6 below test ramps, reverse and trimmed clips.
+
+## Results, cases 4 to 6
+
+2027-01-02, same setup, one render of 1466 frames. All [Measured]. The video and the log agree on all 1466 frames, including
+the 31-frame gap between two clips.
+
+| Case | Times logged | Range | Source frames | Rule |
+|---|---|---|---|---|
+| 4. Ramp "Up from 0%" (10, 30, 50, 70, 90%) | 0 to 479 | 0,479 | 0 to 239 | no single speed fits; frames repeat 10 times at first, once at the end |
+| 5. Reverse at 50%, first half covered by case 4 | 241 to 479 | 0,479 | 119 down to 0 | falls by 1 every 2 frames, no exception |
+| 6. Media frames 31 to 209, at 25% | 124 to 839 | 0,959 | 31 to 209 | `floor(time * 0.25)`, no exception |
+
+- **P3:** `SrcFrame` matched the number in the picture in every render, also inside the ramp and in reverse.
+- **P5:** fetching `time + k` returned `SrcFrame + k` in every case (23,024 fetches). In reverse it still counts *up* the source.
+- **P6, answered:** frames hidden by a trim are reachable at both ends (23 to 217 were fetched for a clip showing 31 to 209).
+
+### What this means
+
+- **Constant speed, trimmed or not:** position = `time * speed`. The start of the clip does not matter. Only the exact speed is
+  missing. It may be worked out from the range and the media's frame count, or set by the user, and `SrcFrame` can check it:
+  `floor(time * speed)` must equal it.
+- **Reverse:** the same idea, counting down. Reverse has the same range as forward, so `SrcFrame` must tell them apart. The
+  start offset is known only to within half a frame.
+- **Ramps:** one render does not reveal the position. The whole `time -> SrcFrame` list of a clip does, but the plugin only
+  sees it one rendered frame at a time.
