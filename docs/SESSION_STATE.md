@@ -8,7 +8,7 @@ Last updated: 2027-01-02
 | Source code | plugin 0.6: RIFE slow motion at one constant speed (Mode 1), clip frame rate read from the file, optional smoothing of held drawings |
 | Build status | Release and Debug build cleanly; 8 of 8 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
-| Installed version | 0.5 with rife-v4.6, installed 2027-01-02. **0.6 is built but not installed** |
+| Installed version | 0.6 with rife-v4.6, installed 2027-01-02, not yet tested in Resolve |
 | Known bugs | In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
@@ -155,7 +155,7 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Install 0.6 once the user has closed Resolve (`scripts\install.ps1`, needs administrator approval). Then the user renders the camera clip at
+0.6 is installed. The user renders the camera clip at
 25% with Speed % 25 and Clip Frame Rate on Automatic. The effect already on that clip may still say "Same as timeline". Check in the log:
 `clip_fps=28`, no `failed`, and that the file path is also there during a render, which was only measured when the effect is created.
 
