@@ -3,10 +3,9 @@
 A personal DaVinci Resolve effect that aims to make slow motion smooth using RIFE AI frame interpolation, running
 entirely on the local machine.
 
-**Status: a test plugin with one brightness control loads, works and renders in DaVinci Resolve 21 Free. The RIFE
-engine runs on its own and matches the rife-ncnn-vulkan tool, but it is not connected to the plugin yet, so the effect does no
-interpolation. Version 0.2 records how Resolve delivers frames; constant speeds, a ramp,
-reverse and a trimmed clip have been measured.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+**Status: in development. Version 0.3 makes RIFE frames that match the rife-ncnn-vulkan tool, through a separate worker process, but only
+at a test position set by hand: it does not follow a clip's speed yet. It has been tested in a small fake host, not in DaVinci Resolve.
+The earlier test version 0.2 loads, works and renders in Resolve 21 Free.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 
@@ -22,7 +21,7 @@ later phase, with keyframes inside the plugin.
 
 - DaVinci Resolve 21 Free, Windows 11 x64
 - AMD integrated graphics through Vulkan; no NVIDIA card needed
-- Offline quality, not real-time playback: about half a second per generated 1080p frame on the target machine
+- Offline quality, not real-time playback: about 0.6 to 0.9 s per generated 1080p frame on the target machine
 
 ## Requirements for development
 
@@ -49,6 +48,12 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
 The RIFE engine is built too if `scripts\get_deps.ps1` has been run before; it takes about ten minutes.
+
+Then choose the RIFE model, once (any folder with a v4 `flownet.param` and `flownet.bin`; tested with rife-v4.6):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\set_model.ps1 "<folder>\rife-v4.6"
+```
 
 `install.ps1` asks for administrator approval. `install.ps1 -Uninstall` removes the plugin. `make_test_clip.ps1` makes a
 clip with visible frame numbers in `build\test-media`.

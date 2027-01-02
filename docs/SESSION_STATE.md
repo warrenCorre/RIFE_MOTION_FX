@@ -4,11 +4,11 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, steps 1 to 3 done; next is step 4, the worker process |
-| Source code | plugin 0.2, the host probe; RIFE engine with a test tool, not connected to the plugin |
-| Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
-| Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
-| Installed version | 0.2, the probe; works in Resolve |
+| Stage | Phase 2, steps 1 to 4 done outside Resolve; next is step 5, Mode 1 |
+| Source code | plugin 0.3: RIFE through a worker process, at a test position set by hand |
+| Build status | Release and Debug build cleanly; 4 of 4 tests pass in both |
+| Working features | in Resolve: loading and rendering (0.1, 0.2). Outside Resolve only: RIFE frames through the plugin (0.3) |
+| Installed version | 0.2, the probe; 0.3 has not been installed or tried in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -30,12 +30,13 @@ Last updated: 2027-01-02
 - Step 1b cases 8 and 9 (3 s per frame, 30 fps media) rendered by the user and analysed (D-014)
 - RIFE engine (`src/worker/engine.*`) built with current ncnn without the Vulkan SDK (D-015)
 - `tools/rife_frames.cpp` and `tools/compare_rife.py`: our engine matches the installed CLI
+- Worker process, client, picture conversion and their tests; connected to the plugin through RIFE Test Position (D-016)
 
 ## Current architecture
 
-The plugin shell (`src/plugin`, `src/core`) and the RIFE engine (`src/worker`) exist separately. The rest is designed, not built: Resolve's Change
-Clip Speed sets the length; the plugin calculates each frame's position from a Speed % control and fills in RIFE frames made by a
-separate worker process. See ARCHITECTURE.md.
+Built: the plugin (`src/plugin`) converts two neighbouring source frames (`src/core`) and sends them through a client (`src/client`) to a
+worker process (`src/worker`) that runs RIFE. Designed, not built: Resolve's Change Clip Speed sets the length, and the plugin calculates
+each frame's position from a Speed % control. See ARCHITECTURE.md.
 
 ## Dependencies
 
@@ -46,6 +47,13 @@ separate worker process. See ARCHITECTURE.md.
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.3 in the mini host with real RIFE, rife-v4.6, 1080p and 1000x562: the plugin gives exactly the bytes of the engine, and
+12 frames agree with the installed CLI to 60.9 dB or better. About 0.82 s per 1080p frame through the plugin, against 0.77 s for the engine
+alone at the time. The worker used about 530 MB.
+
+2027-01-02, real worker, same setup: killed three times during a render, all 6 frames still came out identical; host killed while the worker was
+busy, no worker left 0.7 s later; model files cut in half are refused with a message. 7 bugs planted on purpose are all caught by the tests.
 
 2027-01-02, `compare_rife.py`: 12 generated frames at 1080p and 1000x562, rife-v4.6, 60.9 to 65.7 dB against the installed CLI.
 Synthetic frames only. About 0.65 s per 1080p frame on battery, the same as the CLI. The first model load took 7.3 s, a later one 1 s.
@@ -88,13 +96,13 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Phase 2 step 4, in this order:
+Phase 2 step 5, Mode 1 at constant speed:
 
-1. Worker process: named pipe for commands, shared memory for pictures, model folder as a setting. Test it without Resolve,
-   including a killed worker, a time-out and a wrong message.
-2. Plugin side: start and restart the worker, flip the picture (OFX is bottom-up), convert float RGBA to 8-bit BGR and back, keep alpha.
-   Output the original frame on any failure.
-3. Allow for the first model load: 7.3 s was measured once.
-4. Upstream ignores GPU errors during inference. Detect them, for example by checking for an unchanged output buffer.
+1. `timing`: pure, unit-tested functions for the position, the timestep and the `SrcFrame` check, with the media frame rate (D-013, D-014).
+2. Replace RIFE Test Position with Speed % and Clip frame rate. Output the original at timestep 0, at the end of the media, and when the
+   check fails, with a message that the speed does not match.
+3. A small result cache with a byte budget: Resolve asks for the same frame up to four times in a row.
+4. Install in Resolve (Resolve closed, administrator approval), run `set_model.ps1`, and check a real clip at 25%. Also see there: how a message
+   appears during a render, whether the worker is as fast next to Resolve, and that killing the worker does no harm.
 
 The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

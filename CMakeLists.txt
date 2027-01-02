@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RIFEMotionFX VERSION 0.2.0 LANGUAGES CXX)
+project(RIFEMotionFX VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Only 64-bit Windows is supported.")
@@ -41,26 +41,35 @@ target_compile_definitions(ofx_support PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVA
 target_compile_options(ofx_support PRIVATE /W0 /EHsc)
 
 # Logic without OFX types, so it can be unit tested.
-add_library(rmfx_core STATIC src/core/frame_code.cpp src/core/gain.cpp)
+add_library(rmfx_core STATIC src/core/frame_code.cpp src/core/frames.cpp)
 target_include_directories(rmfx_core PUBLIC src)
 target_compile_options(rmfx_core PRIVATE /W4 /WX /permissive- /EHsc)
 
+# Both ends of the connection between the plugin and its worker process.
+add_library(rmfx_client STATIC src/client/worker_client.cpp)
+add_library(rmfx_serve STATIC src/worker/serve.cpp)
+foreach(TARGET rmfx_client rmfx_serve)
+  target_include_directories(${TARGET} PUBLIC src)
+  target_compile_definitions(${TARGET} PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_options(${TARGET} PRIVATE /W4 /WX /permissive- /EHsc)
+endforeach()
+
 # The plugin, written straight into its bundle folder.
 set(BUNDLE_DIR "${CMAKE_BINARY_DIR}/RIFEMotionFX.ofx.bundle")
-add_library(RIFEMotionFX MODULE src/plugin/probe.cpp src/plugin/rife_motion_fx.cpp)
-target_link_libraries(RIFEMotionFX PRIVATE rmfx_core ofx_support)
+add_library(RIFEMotionFX MODULE
+  src/plugin/paths.cpp src/plugin/probe.cpp src/plugin/rife.cpp src/plugin/rife_motion_fx.cpp)
+target_link_libraries(RIFEMotionFX PRIVATE rmfx_client rmfx_core ofx_support)
 target_compile_definitions(RIFEMotionFX PRIVATE
   RMFX_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} RMFX_VERSION_MINOR=${PROJECT_VERSION_MINOR})
 target_compile_options(RIFEMotionFX PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
 set_target_properties(RIFEMotionFX PROPERTIES
   PREFIX "" SUFFIX ".ofx"
   LIBRARY_OUTPUT_DIRECTORY "${BUNDLE_DIR}/Contents/Win64")
-
-# Helper process for the probe, placed beside the plugin.
-add_executable(rmfx_probe_worker src/worker_probe/main.cpp)
-target_compile_definitions(rmfx_probe_worker PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_compile_options(rmfx_probe_worker PRIVATE /W4 /WX /permissive- /EHsc)
-set_target_properties(rmfx_probe_worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${BUNDLE_DIR}/Contents/Win64")
+# The tests use a second copy, which finds a fake worker beside it.
+set(TEST_BUNDLE "${CMAKE_BINARY_DIR}/test-bundle")
+add_custom_command(TARGET RIFEMotionFX POST_BUILD VERBATIM
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${TEST_BUNDLE}"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:RIFEMotionFX>" "${TEST_BUNDLE}/RIFEMotionFX.ofx")
 
 add_executable(read_codes tools/read_codes.cpp)
 target_link_libraries(read_codes PRIVATE rmfx_core)
@@ -83,16 +92,30 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${DEPS_DIR}/ncnn/lib/cmake/nc
       DEPENDS "${SHADER}" WORKING_DIRECTORY "${SHADER_DIR}" VERBATIM)
     list(APPEND SHADER_HEADERS "${HEADER}")
   endforeach()
-  # Current ncnn no longer has 8-wide GPU data or the option for it. One line of upstream's warp.cpp still asks for it, so
-  # we compile a copy with that line switched off. The rest of the upstream code is used unchanged.
-  file(READ "${RIFE_SRC}/warp.cpp" WARP_CODE)
-  string(REPLACE "if (opt.use_shader_pack8)" "if (false)" WARP_FIXED "${WARP_CODE}")
-  if(WARP_FIXED STREQUAL WARP_CODE)
-    message(FATAL_ERROR "warp.cpp is not the expected version.")
-  endif()
-  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/upstream/warp.cpp" CONTENT "${WARP_FIXED}" @ONLY)
+  # We compile copies of two upstream files with a few lines changed. The downloaded sources stay as they are.
+  function(patch_upstream NAME)  # followed by pairs: old text, new text
+    file(READ "${RIFE_SRC}/${NAME}" CODE)
+    while(ARGN)
+      list(POP_FRONT ARGN OLD NEW)
+      string(FIND "${CODE}" "${OLD}" FOUND)
+      if(FOUND EQUAL -1)
+        message(FATAL_ERROR "${NAME} is not the expected version.")
+      endif()
+      string(REPLACE "${OLD}" "${NEW}" CODE "${CODE}")
+    endwhile()
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/upstream/${NAME}" CONTENT "${CODE}" @ONLY)
+  endfunction()
+  # Current ncnn no longer has 8-wide GPU data or the option for it.
+  patch_upstream(warp.cpp "if (opt.use_shader_pack8)" "if (false)")
+  # Upstream ignores damaged model files and GPU errors, and then returns a picture that was never computed.
+  patch_upstream(rife.cpp
+    "net.load_param(fp)" "if (net.load_param(fp) != 0) throw std::runtime_error(\"param\")"
+    "net.load_model(fp)" "if (net.load_model(fp) != 0) throw std::runtime_error(\"bin\")"
+    "ex.extract(\"out0\", out_gpu_padded, cmd)" "if (ex.extract(\"out0\", out_gpu_padded, cmd) != 0) return -1"
+    " cmd.submit_and_wait()" " if (cmd.submit_and_wait() != 0) return -1"
+    "#include <algorithm>" "#include <algorithm>\n#include <stdexcept>")
   # Its warnings are not ours to fix.
-  add_library(rife_upstream STATIC "${RIFE_SRC}/rife.cpp" "${CMAKE_BINARY_DIR}/upstream/warp.cpp" ${SHADER_HEADERS})
+  add_library(rife_upstream STATIC "${CMAKE_BINARY_DIR}/upstream/rife.cpp" "${CMAKE_BINARY_DIR}/upstream/warp.cpp" ${SHADER_HEADERS})
   target_include_directories(rife_upstream SYSTEM PUBLIC "${RIFE_SRC}" PRIVATE "${SHADER_DIR}")
   target_link_libraries(rife_upstream PUBLIC ncnn)
   target_compile_definitions(rife_upstream PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -101,6 +124,10 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${DEPS_DIR}/ncnn/lib/cmake/nc
   target_include_directories(rmfx_engine PUBLIC src)
   target_link_libraries(rmfx_engine PRIVATE rife_upstream)
   target_compile_options(rmfx_engine PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
+  add_executable(rife_worker src/worker/main.cpp)
+  target_link_libraries(rife_worker PRIVATE rmfx_engine rmfx_serve)
+  target_compile_options(rife_worker PRIVATE /W4 /WX /permissive- /EHsc)
+  set_target_properties(rife_worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${BUNDLE_DIR}/Contents/Win64")
   add_executable(rife_frames tools/rife_frames.cpp)
   target_link_libraries(rife_frames PRIVATE rmfx_engine)
   target_compile_options(rife_frames PRIVATE /W4 /WX /permissive- /EHsc)
@@ -109,14 +136,25 @@ else()
 endif()
 
 enable_testing()
-add_executable(test_gain tests/test_gain.cpp)
-target_link_libraries(test_gain PRIVATE rmfx_core)
-target_compile_options(test_gain PRIVATE /W4 /WX /permissive- /EHsc)
-add_test(NAME gain COMMAND test_gain)
+add_executable(test_frames tests/test_frames.cpp)
 add_executable(test_frame_code tests/test_frame_code.cpp)
-target_link_libraries(test_frame_code PRIVATE rmfx_core)
-target_compile_options(test_frame_code PRIVATE /W4 /WX /permissive- /EHsc)
+foreach(TARGET test_frames test_frame_code)
+  target_link_libraries(${TARGET} PRIVATE rmfx_core)
+  target_compile_options(${TARGET} PRIVATE /W4 /WX /permissive- /EHsc)
+endforeach()
+add_test(NAME frames COMMAND test_frames)
 add_test(NAME frame_code COMMAND test_frame_code)
+
+# The worker without RIFE. Named like the real one, so that the plugin under test finds it.
+add_executable(fake_worker tests/fake_worker.cpp)
+target_link_libraries(fake_worker PRIVATE rmfx_serve)
+target_compile_options(fake_worker PRIVATE /W4 /WX /permissive- /EHsc)
+set_target_properties(fake_worker PROPERTIES OUTPUT_NAME rife_worker RUNTIME_OUTPUT_DIRECTORY "${TEST_BUNDLE}")
+add_executable(test_worker_client tests/test_worker_client.cpp)
+target_link_libraries(test_worker_client PRIVATE rmfx_client)
+target_compile_options(test_worker_client PRIVATE /W4 /WX /permissive- /EHsc)
+add_dependencies(test_worker_client fake_worker)
+add_test(NAME worker_client COMMAND test_worker_client "$<TARGET_FILE:fake_worker>")
 
 # Loads the built plugin the way a host does. It shares only the image layout headers with the plugin.
 add_executable(mini_host tests/mini_host.cpp)
@@ -124,8 +162,8 @@ target_include_directories(mini_host PRIVATE src)
 target_include_directories(mini_host SYSTEM PRIVATE "${OFX_KIT_DIR}/OpenFX-1.4/include")
 target_compile_definitions(mini_host PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 target_compile_options(mini_host PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
-add_dependencies(mini_host RIFEMotionFX rmfx_probe_worker)
-add_test(NAME plugin_in_mini_host COMMAND mini_host "$<TARGET_FILE:RIFEMotionFX>")
-set_tests_properties(gain frame_code plugin_in_mini_host PROPERTIES TIMEOUT 30)
-file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/probe-test")
-set_tests_properties(plugin_in_mini_host PROPERTIES ENVIRONMENT "RMFX_PROBE_DIR=${CMAKE_BINARY_DIR}/probe-test")
+add_dependencies(mini_host RIFEMotionFX fake_worker)
+add_test(NAME plugin_in_mini_host COMMAND mini_host "${TEST_BUNDLE}/RIFEMotionFX.ofx")
+set_tests_properties(frames frame_code worker_client plugin_in_mini_host PROPERTIES TIMEOUT 60)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-data")
+set_tests_properties(plugin_in_mini_host PROPERTIES ENVIRONMENT "RMFX_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")

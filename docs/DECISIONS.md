@@ -19,7 +19,7 @@ findings, and small MIT-licensed parts with attribution, remain useful.
 
 ## D-003: Run inference in a separate worker process
 
-2027-01-01. Proposed; confirm with probe P10.
+2027-01-01. Accepted; confirmed by probe P10 on 2027-01-02. Details in D-016.
 
 Protects Resolve from driver and engine crashes and returns memory on exit. Costs a small protocol. Alternative:
 in-process, as rife-ofx does.
@@ -132,3 +132,20 @@ the installed CLI is 55 dB, below the 60 dB measured and far above any visible d
 
 Alternatives: the 2022 ncnn that upstream pins, which needs the Vulkan SDK; starting the CLI for each frame, which would reload
 the model and pass pictures through files.
+
+## D-016: Worker protocol, and errors that upstream ignores
+
+2027-01-02. Accepted. Completes D-003.
+
+**Chosen:** one request and one answer per frame over a named pipe, pictures in shared memory, and a worker that exits after any
+error. Restarting is the only recovery, so there is one path to test. The pieces are described in ARCHITECTURE.md.
+
+**Changes to upstream:** our generated copy of `rife.cpp` also checks the results of loading the model, running the network and waiting
+for the GPU. Without this, a model file cut in half gave a false picture that counted as a success. [Measured] The downloaded sources
+stay unchanged, and the output is the same as before.
+
+**Model folder:** a one-line settings file, not an Inspector control. It is the same for every clip, and a path saved in each Resolve
+project would break when the folder moves.
+
+**Alternatives:** inherited handles instead of names, with less to clash but harder to test by hand; keeping the worker after an
+error, which is not safe after the GPU has been lost.

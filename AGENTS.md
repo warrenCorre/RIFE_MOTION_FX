@@ -57,9 +57,13 @@ Windows asks for administrator approval. `install.ps1 -Uninstall` removes the pl
 clip with visible frame numbers in `build\test-media`.
 
 The RIFE engine needs `scripts\get_deps.ps1` once (about 25 MB of downloads, ten minutes of building) and is built in Release only.
-`python tools\compare_rife.py <RIFE folder>` checks it against the installed CLI; run it after any change to the engine, ncnn or model.
+`python tools\compare_rife.py <RIFE folder>` checks it against the installed CLI, alone and through the plugin and worker; run it after
+any change to the engine, worker, client, picture conversion, ncnn or model.
 
-Tests: `gain` and `frame_code` check the pixel code; `plugin_in_mini_host` loads the built plugin in a small fake host. The fake host
+The installed plugin finds the model through `scripts\set_model.ps1 <model folder>`, once per computer.
+
+Tests: `frames` and `frame_code` check the pixel code; `worker_client` stages worker failures with a fake worker;
+`plugin_in_mini_host` loads the built plugin in a small fake host, also with the fake worker. The fake host
 proves nothing about Resolve's own behaviour. Always check changes in Resolve too.
 
 ## Ending a session

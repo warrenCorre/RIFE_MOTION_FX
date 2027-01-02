@@ -1,9 +1,11 @@
-"""Checks our RIFE engine against the installed rife-ncnn-vulkan on moving test frames. Needs Python, numpy and FFmpeg.
+"""Checks our RIFE engine, alone and through the built plugin and its worker process, against the installed
+rife-ncnn-vulkan on moving test frames. Needs Python, numpy, FFmpeg and a Release build. Resolve is not involved.
 
 python tools/compare_rife.py <folder with rife-ncnn-vulkan.exe and rife-v4.6>
 
-Passes when every frame agrees to at least 55 dB. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
+Passes when every frame agrees to at least 55 dB and the plugin gives the same bytes as the engine. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -50,7 +52,11 @@ def ffmpeg(*args, data=None):
 
 def main():
     cli = Path(sys.argv[1])
-    worst = np.inf
+    release = root / "build/Release"
+    data = work / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "model_folder.txt").write_text(str(cli / "rife-v4.6"), encoding="utf-8")
+    worst, same = np.inf, True
     for w, h, pan, move in ((1920, 1080, 12, 40), (1000, 562, 5, 18)):
         name = f"{w}x{h}"
         source, output = work / f"{name}_in", work / f"{name}_cli"
@@ -63,8 +69,17 @@ def main():
         # 12 output frames from 3 inputs: each source frame, then timesteps 0.25, 0.5 and 0.75 after it.
         subprocess.run([cli / "rife-ncnn-vulkan.exe", "-m", cli / "rife-v4.6", "-i", source, "-o", output, "-n", "12",
                         "-j", "1:1:1"], check=True, capture_output=True)
-        subprocess.run([root / "build/Release/rife_frames.exe", cli / "rife-v4.6", str(w), str(h), work / f"{name}.bgr",
+        subprocess.run([release / "rife_frames.exe", cli / "rife-v4.6", str(w), str(h), work / f"{name}.bgr",
                         work / f"{name}_ours.bgr", *STEPS], check=True, capture_output=True)
+        plugin = subprocess.run([release / "mini_host.exe", release / "RIFEMotionFX.ofx.bundle/Contents/Win64/RIFEMotionFX.ofx",
+                                 str(w), str(h), work / f"{name}.bgr", work / f"{name}_plugin.bgr", *STEPS],
+                                env={**os.environ, "RMFX_DATA_DIR": str(data)}, capture_output=True, text=True)
+        times = [line.split("=")[-1] for line in plugin.stdout.splitlines() if line.startswith("position=")]
+        equal = plugin.returncode == 0 and (work / f"{name}_ours.bgr").read_bytes() == (work / f"{name}_plugin.bgr").read_bytes()
+        same &= equal
+        print(f"{name} plugin and engine {'agree exactly' if equal else 'DIFFER'}; ms per frame, first with model load:", *times)
+        if not equal:
+            print(plugin.stdout)
         ours = np.fromfile(work / f"{name}_ours.bgr", np.uint8).reshape(6, -1).astype(int)
         for i, number in enumerate((2, 3, 4, 6, 7, 8)):
             reference = np.frombuffer(ffmpeg("-i", output / f"{number:08}.png", *raw, "-"), np.uint8).astype(int)
@@ -72,8 +87,9 @@ def main():
             db = 10 * np.log10(65025 / max((error**2).mean(), 1e-9))
             worst = min(worst, db)
             print(f"{name} pair {i // 3 + 1} timestep {STEPS[i % 3]}: {db:.2f} dB, largest difference {error.max()}")
-    print(f"worst {worst:.2f} dB, limit {LIMIT_DB} dB:", "PASS" if worst >= LIMIT_DB else "FAIL")
-    return 0 if worst >= LIMIT_DB else 1
+    passed = bool(worst >= LIMIT_DB and same)
+    print(f"worst {worst:.2f} dB, limit {LIMIT_DB} dB:", "PASS" if passed else "FAIL")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

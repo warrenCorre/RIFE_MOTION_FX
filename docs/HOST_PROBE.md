@@ -1,11 +1,11 @@
 # Host probe (Phase 1, step 1b)
 
-Plugin 0.2 records what Resolve gives it. It does not interpolate. Status: **cases 1 to 3 measured in
-Resolve on 2027-01-02; so were cases 4 to 6, 8 and 9;
-case 7 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
-answered; `core/frame_code` and `tools/read_codes` stay useful for checking renders.
+The probe records what Resolve gives the plugin. Status: **cases 1 to 6, 8 and 9 measured with plugin 0.2 in Resolve on 2027-01-02;
+case 7 not run yet.** Plugin 0.3 keeps the log and Probe Reach, now 0 by default: set it to 8 for case 7. Test Brightness, Probe Delay
+and the helper process existed in 0.2 only; a RIFE Test Position control and the real worker replaced them. `core/frame_code` and
+`tools/read_codes` stay useful for checking renders.
 
-## Controls
+## Controls of plugin 0.2
 
 | Control | Meaning |
 |---|---|
@@ -35,7 +35,9 @@ images received at the current time and at neighbouring times, as `frame/signatu
 - `id`: hash of the host's own image identifier
 - `no_image` or `error` when Resolve returns nothing
 
-`active` counts renders running at the same time; `aborted` and `delay_done_ms` show cancellation.
+`active` counts renders running at the same time; `aborted` and, in 0.2, `delay_done_ms` show cancellation. From 0.3, `rife` is `ok`,
+`failed` (with `error`) or `no` (not asked for, or cancelled), `position` is the position between the two frames, and `rife_ms` is the
+time until the picture was ready.
 
 ## Test procedure
 

@@ -40,11 +40,11 @@ Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
 
 1. Done 2027-01-02: probe a slow render and a 30 fps clip on a 24 fps timeline (HOST_PROBE.md, cases 8 and 9), and make the fake
    host return consecutive source frames, as Resolve does.
-2. Engine done 2027-01-02: upstream RIFE source with current ncnn, no Vulkan SDK (D-015). The worker process around it is part of
-   step 4.
+2. Done 2027-01-02: upstream RIFE source with current ncnn, no Vulkan SDK (D-015).
 3. Done 2027-01-02 on synthetic frames: `tools/compare_rife.py`, 60 to 66 dB against the installed CLI, limit 55 dB.
    Real footage still has to be compared.
-4. Write the worker process and connect it to the plugin; flip, pad, crop; cancellation, time-out and restart.
+4. Done 2027-01-02 outside Resolve: the worker process, connected to the plugin, with flip, cancellation, time-out and restart (D-016).
+   A temporary RIFE Test Position control uses it. Not yet tried in Resolve; do that together with step 5.
 5. Implement Mode 1 at constant speed with the Speed % and Clip frame rate controls, the `SrcFrame` check and a small result cache.
 6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 
@@ -80,5 +80,6 @@ support for other OFX hosts.
 ## Testing approach
 
 - `timing` and `frames`: unit tests without Resolve or a GPU
-- `worker`: comparison against reference frames from the CLI
+- `client`: every failure of a worker, staged by `tests/fake_worker.cpp`
+- `worker`: comparison against reference frames from the CLI, alone and through the plugin in the mini host
 - Plugin: written manual checklist in Resolve, with the log attached

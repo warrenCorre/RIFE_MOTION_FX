@@ -42,7 +42,8 @@ Evidence labels are defined in RESEARCH.md.
 5. Does Resolve call render on several threads at once? **Not seen** on the Edit page.
 6. How smooth do ramps look when run lengths are whole frames?
 7. How much does inference slow down while Resolve is using the same GPU?
-8. Does the worker start and communicate normally from inside Resolve? **Answered:** a small helper process does.
+8. Does the worker start and communicate normally from inside Resolve? **Partly:** a small helper process does; the real worker has
+   only been tested outside Resolve.
 9. Where can the exact position between two source frames come from? At constant speed it is `time * speed`, so the exact
    speed is needed. Inside a ramp there is no answer yet.
 
@@ -60,7 +61,7 @@ Questions 1 to 3 and 9 settled the Phase 1 gate (D-013). New questions from it:
 - **Shared GPU.** Resolve and inference compete for one integrated GPU. One inference at a time.
 - **4K.** About four times the pixels of 1080p, so an estimated 2 s or more per frame. Windows resets a GPU
   whose single task runs too long (about 2 s by default), so 4K is unsupported until tested.
-- **CPU fallback** works, but is slower and peaked above 1.7 GB at 1080p. It is a fallback, not a default.
+- **CPU fallback** is not connected yet. With the CLI it works, but is slower and peaked above 1.7 GB at 1080p. It is a fallback, not a default.
 
 ## Interpolation quality
 

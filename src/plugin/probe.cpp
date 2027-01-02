@@ -1,5 +1,7 @@
 #include "plugin/probe.h"
 
+#include "plugin/paths.h"
+
 #include "ofxGPURender.h"
 #include "ofxsSupportPrivate.h"
 
@@ -8,10 +10,8 @@
 
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <map>
 #include <mutex>
-#include <vector>
 
 namespace rmfx::probe {
 namespace {
@@ -25,22 +25,12 @@ long long g_logBytes = 0;
 
 thread_local OfxPropertySetHandle t_inArgs = nullptr;
 
-std::wstring environment(const wchar_t* name) {
-    wchar_t buffer[MAX_PATH] = {};
-    const DWORD length = GetEnvironmentVariableW(name, buffer, MAX_PATH);
-    return length > 0 && length < MAX_PATH ? buffer : L"";
-}
-
 // Called with the mutex held.
 void openLog() {
-    std::wstring folder = environment(L"RMFX_PROBE_DIR");  // set by the tests
+    const std::wstring folder = dataFolder();
     if (folder.empty()) {
-        folder = environment(L"LOCALAPPDATA");
-        if (folder.empty()) {
-            g_logFailed = true;
-            return;
-        }
-        folder += L"\\RIFEMotionFX";
+        g_logFailed = true;
+        return;
     }
     CreateDirectoryW(folder.c_str(), nullptr);
     SYSTEMTIME t;
@@ -124,87 +114,6 @@ bool worthLogging(const std::string& action) {
     return ++counts[action] <= 40;
 }
 
-struct Handle {
-    HANDLE value = nullptr;
-    ~Handle() {
-        if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value);
-    }
-};
-
-std::wstring bundleFile(const wchar_t* name) {
-    HMODULE module = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(&bundleFile), &module);
-    wchar_t path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
-    if (!length || length == MAX_PATH) return L"";
-    const std::wstring full = path;
-    return full.substr(0, full.find_last_of(L'\\') + 1) + name;
-}
-
-// Waits for an overlapped pipe operation, cancelling it after the deadline.
-bool finish(HANDLE pipe, OVERLAPPED& operation, BOOL started, DWORD& bytes) {
-    constexpr DWORD kTimeoutMs = 3000;
-    if (!started) {
-        const DWORD error = GetLastError();
-        if (error == ERROR_PIPE_CONNECTED) return true;
-        if (error != ERROR_IO_PENDING) return false;
-    }
-    if (WaitForSingleObject(operation.hEvent, kTimeoutMs) != WAIT_OBJECT_0) {
-        CancelIoEx(pipe, &operation);
-        GetOverlappedResult(pipe, &operation, &bytes, TRUE);
-        return false;
-    }
-    return GetOverlappedResult(pipe, &operation, &bytes, FALSE) != FALSE;
-}
-
-std::string exchangeWithHelper() {
-    const std::wstring program = bundleFile(L"rmfx_probe_worker.exe");
-    const std::wstring pipeName = L"\\\\.\\pipe\\rmfx_probe_" + std::to_wstring(GetCurrentProcessId());
-    Handle pipe{CreateNamedPipeW(pipeName.c_str(),
-                                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256,
-                                 0, nullptr)};
-    if (pipe.value == INVALID_HANDLE_VALUE) return "pipe_error_" + std::to_string(GetLastError());
-
-    STARTUPINFOW startup = {};
-    startup.cb = sizeof startup;
-    PROCESS_INFORMATION info = {};
-    std::wstring command = L"\"" + program + L"\" " + pipeName;
-    if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
-                        &startup, &info)) {
-        return "start_error_" + std::to_string(GetLastError());
-    }
-    const Handle process{info.hProcess};
-    const Handle thread{info.hThread};
-    const Handle event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-
-    const auto run = [&]() -> std::string {
-        OVERLAPPED operation = {};
-        operation.hEvent = event.value;
-        DWORD bytes = 0;
-        if (!finish(pipe.value, operation, ConnectNamedPipe(pipe.value, &operation), bytes)) return "no_connection";
-        const char question[] = "ping";
-        ResetEvent(event.value);
-        if (!finish(pipe.value, operation, WriteFile(pipe.value, question, 4, nullptr, &operation), bytes)) {
-            return "write_failed";
-        }
-        char answer[16] = {};
-        ResetEvent(event.value);
-        if (!finish(pipe.value, operation, ReadFile(pipe.value, answer, 15, nullptr, &operation), bytes)) {
-            return "read_failed";
-        }
-        return std::strcmp(answer, "pong ping") == 0 ? "ok" : "wrong_answer";
-    };
-    const std::string result = run();
-    // The helper exits by itself after answering; end it only if it hangs.
-    if (WaitForSingleObject(process.value, 1000) != WAIT_OBJECT_0) {
-        TerminateProcess(process.value, 1);
-        return result + "_but_did_not_exit";
-    }
-    return result;
-}
-
 }  // namespace
 
 Line::Line(const char* event) {
@@ -286,15 +195,6 @@ OfxStatus tracedEntry(OfxPluginEntryPoint* entry, const char* action, const void
 }
 
 OfxPropertySetHandle currentInArgs() { return t_inArgs; }
-
-void checkHelperProcessOnce() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        const double start = milliseconds();
-        const std::string result = exchangeWithHelper();
-        Line("helper").add("result", result).add("took_ms", milliseconds() - start);
-    });
-}
 
 double milliseconds() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();

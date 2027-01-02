@@ -1,9 +1,10 @@
-// RIFE Motion FX, Phase 1b: a probe that records what Resolve gives the plugin (see probe.h). The picture passes
-// through, apart from the test brightness. There is no frame interpolation yet.
+// RIFE Motion FX, Phase 2 step 4: RIFE runs, but only at a test position that the user sets by hand. Following the speed
+// of a slowed clip is the next step. Also records what Resolve gives the plugin (see probe.h).
 
 #include "core/frame_code.h"
-#include "core/gain.h"
+#include "core/frames.h"
 #include "plugin/probe.h"
+#include "plugin/rife.h"
 
 #include "ofxsImageEffect.h"
 
@@ -14,6 +15,8 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 
 namespace {
@@ -25,10 +28,10 @@ constexpr char kIdentifier[] = "com.github.warrencorre.RIFEMotionFX";
 constexpr char kName[] = "RIFE Motion FX";
 constexpr char kGroup[] = "RIFE Motion FX";
 constexpr char kDescription[] =
-    "Development build that records how Resolve delivers frames. Frame interpolation is not included yet.";
-constexpr char kParamBrightness[] = "testBrightness";
+    "Development build. RIFE Test Position makes a RIFE frame between each frame and the next one. Following a clip's "
+    "speed is not included yet.";
+constexpr char kParamPosition[] = "testPosition";
 constexpr char kParamReach[] = "probeReach";
-constexpr char kParamDelay[] = "probeDelay";
 
 std::atomic<int> g_activeRenders{0};
 std::atomic<int> g_nextInstance{1};
@@ -66,35 +69,70 @@ public:
         : ImageEffect(handle),
           output_(fetchClip(kOfxImageEffectOutputClipName)),
           source_(fetchClip(kOfxImageEffectSimpleSourceClipName)),
-          brightness_(fetchDoubleParam(kParamBrightness)),
-          reach_(fetchIntParam(kParamReach)),
-          delay_(fetchIntParam(kParamDelay)) {
-        probe::checkHelperProcessOnce();
-    }
+          position_(fetchDoubleParam(kParamPosition)),
+          reach_(fetchIntParam(kParamReach)) {}
 
     void getFramesNeeded(const OFX::FramesNeededArguments& args, OFX::FramesNeededSetter& frames) override {
         const int reach = reach_->getValueAtTime(args.time);
-        frames.setFramesNeeded(*source_, {args.time - reach, args.time + reach});
+        frames.setFramesNeeded(*source_, {args.time - reach, args.time + std::max(reach, 1)});
     }
 
     void render(const OFX::RenderArguments& args) override {
         const ActiveRender active;
         const double start = probe::milliseconds();
-        const std::unique_ptr<OFX::Image> dst(output_->fetchImage(args.time));
-        const std::unique_ptr<OFX::Image> src(source_->fetchImage(args.time));
+        std::unique_ptr<OFX::Image> dst(output_->fetchImage(args.time));
+        std::unique_ptr<OFX::Image> src(source_->fetchImage(args.time));
         if (!dst || !src || !dst->getPixelData() || !src->getPixelData()) {
             OFX::throwSuiteStatusException(kOfxStatFailed);
         }
         if (!isFloatRgba(*dst) || !isFloatRgba(*src)) {
             OFX::throwSuiteStatusException(kOfxStatErrUnsupported);
         }
-        rmfx::applyGain(view(*src), {dst->getPixelData(), dst->getRowBytes(), toRect(dst->getBounds())},
-                        toRect(args.renderWindow), static_cast<float>(brightness_->getValueAtTime(args.time)));
-        record(args, *src, active.count, start);
+        const rmfx::MutableImage out = {dst->getPixelData(), dst->getRowBytes(), toRect(dst->getBounds())};
+        const auto position = static_cast<float>(position_->getValueAtTime(args.time));
+        const rmfx::WorkerResult result = interpolate(args, *src, position, out);
+        // Anything but a RIFE frame means the original frame. After a cancel the host ignores the picture.
+        if (result.status != rmfx::WorkerStatus::ok) rmfx::copyPixels(view(*src), out, toRect(args.renderWindow));
+        record(args, *src, active.count, position, result, start);
+        dst.reset();  // the host may act on the message before this returns
+        src.reset();
+        if (result.status == rmfx::WorkerStatus::failed) report(result.error);
     }
 
 private:
-    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, double start) {
+    // `cancelled` also stands for "nothing to do": at position 0 the original is the right picture.
+    rmfx::WorkerResult interpolate(const OFX::RenderArguments& args, const OFX::Image& src, float position,
+                                   const rmfx::MutableImage& out) {
+        if (!(position > 0.0f && position < 1.0f)) return {rmfx::WorkerStatus::cancelled, {}};
+        try {
+            const std::unique_ptr<OFX::Image> next(source_->fetchImage(args.time + 1));
+            if (!next || !next->getPixelData() || !isFloatRgba(*next)) {
+                return {rmfx::WorkerStatus::failed, "the next source frame is not available"};
+            }
+            return rmfx::interpolateImages(view(src), view(*next), position, out, toRect(args.renderWindow),
+                                           [this] { return abort(); });
+        } catch (...) {
+            return {rmfx::WorkerStatus::failed, "not enough memory, or the next source frame could not be read"};
+        }
+    }
+
+    // Shows each problem once per session: a message for every frame would make Resolve unusable.
+    void report(const std::string& error) {
+        static std::mutex mutex;
+        static std::set<std::string> reported;
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            if (!reported.insert(error).second) return;
+        }
+        try {
+            sendMessage(OFX::Message::eMessageError, "", "RIFE Motion FX shows original frames: " + error + ".");
+        } catch (...) {
+            // The host has no messages. The log has it.
+        }
+    }
+
+    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, float position,
+                const rmfx::WorkerResult& result, double start) {
         const OfxPropertySetHandle in = probe::currentInArgs();
         const OfxPropertySetHandle clip = source_->getPropertySet().propSetHandle();
         const OfxRectI b = src.getBounds();
@@ -114,7 +152,11 @@ private:
             .add("unmapped_range", probe::doubleProp(clip, kOfxImageEffectPropUnmappedFrameRange))
             .add("fps", probe::doubleProp(clip, kOfxImageEffectPropFrameRate))
             .add("unmapped_fps", probe::doubleProp(clip, kOfxImageEffectPropUnmappedFrameRate))
-            .add("here", describeImage(src));
+            .add("here", describeImage(src))
+            .add("position", position)
+            .add("rife", result.status == rmfx::WorkerStatus::ok ? "ok" : result.status == rmfx::WorkerStatus::failed ? "failed" : "no")
+            .add("rife_ms", probe::milliseconds() - start);
+        if (!result.error.empty()) line.add("error", '"' + result.error + '"');
 
         const double fetchStart = probe::milliseconds();
         const int reach = reach_->getValueAtTime(args.time);
@@ -124,7 +166,6 @@ private:
         if (reach > 0) line.add("t+half", fetchAt(args.time + 0.5));
         line.add("fetch_ms", probe::milliseconds() - fetchStart);
 
-        line.add("delay_done_ms", waitForDelay(args.time));
         line.add("aborted", abort() ? 1 : 0).add("total_ms", probe::milliseconds() - start);
     }
 
@@ -137,24 +178,11 @@ private:
         }
     }
 
-    // Imitates slow inference. Stops early when the host cancels; returns how long it waited.
-    double waitForDelay(double time) {
-        const double start = probe::milliseconds();
-        const double wanted = delay_->getValueAtTime(time);
-        double waited = 0.0;
-        while (waited < wanted && !abort()) {
-            Sleep(static_cast<DWORD>(std::min(25.0, wanted - waited)) + 1);
-            waited = probe::milliseconds() - start;
-        }
-        return waited;
-    }
-
     // Owned by the support library.
     OFX::Clip* output_;
     OFX::Clip* source_;
-    OFX::DoubleParam* brightness_;
+    OFX::DoubleParam* position_;
     OFX::IntParam* reach_;
-    OFX::IntParam* delay_;
     const int instance_ = g_nextInstance++;
 };
 
@@ -169,6 +197,8 @@ public:
             return probe::tracedEntry(&RifeMotionFxFactory::mainEntry, action, handle, in, out);
         };
     }
+
+    void unload() override { rmfx::stopWorker(); }
 
     void describe(OFX::ImageEffectDescriptor& desc) override {
         desc.setLabels(kName, kName, kName);
@@ -199,19 +229,26 @@ public:
         dst->setSupportsTiles(false);
 
         OFX::PageParamDescriptor* page = desc.definePageParam("Controls");
-        OFX::DoubleParamDescriptor* brightness = desc.defineDoubleParam(kParamBrightness);
-        brightness->setLabels("Test Brightness", "Test Brightness", "Test Brightness");
-        brightness->setScriptName(kParamBrightness);
-        brightness->setHint("Temporary control that shows the effect is running. 1 leaves the image unchanged.");
-        brightness->setDefault(1.0);
-        brightness->setRange(0.0, 4.0);
-        brightness->setDisplayRange(0.0, 4.0);
-        brightness->setIncrement(0.05);
-        brightness->setDoubleType(OFX::eDoubleTypeScale);
-        page->addChild(*brightness);
+        OFX::DoubleParamDescriptor* position = desc.defineDoubleParam(kParamPosition);
+        position->setLabels("RIFE Test Position", "RIFE Test Position", "RIFE Test Position");
+        position->setScriptName(kParamPosition);
+        position->setHint("Temporary test control. 0 shows the original frame. 0.5 shows a RIFE frame halfway to the next one.");
+        position->setDefault(0.0);
+        position->setRange(0.0, 0.99);
+        position->setDisplayRange(0.0, 0.99);
+        position->setIncrement(0.05);
+        position->setDoubleType(OFX::eDoubleTypeScale);
+        page->addChild(*position);
 
-        defineProbeParam(desc, page, kParamReach, "Probe Reach", "How many frames before and after to inspect.", 8, 48);
-        defineProbeParam(desc, page, kParamDelay, "Probe Delay (ms)", "Extra waiting time per frame.", 0, 5000);
+        OFX::IntParamDescriptor* reach = desc.defineIntParam(kParamReach);
+        reach->setLabels("Probe Reach", "Probe Reach", "Probe Reach");
+        reach->setScriptName(kParamReach);
+        reach->setHint("For the log only: how many frames before and after to inspect.");
+        reach->setDefault(0);
+        reach->setRange(0, 48);
+        reach->setDisplayRange(0, 48);
+        reach->setAnimates(false);
+        page->addChild(*reach);
 
         if (context == OFX::eContextRetimer) {
             desc.defineDoubleParam(kOfxImageEffectRetimerParamName);  // required by the OFX standard
@@ -220,20 +257,6 @@ public:
 
     OFX::ImageEffect* createInstance(OfxImageEffectHandle handle, OFX::ContextEnum) override {
         return new RifeMotionFx(handle);
-    }
-
-private:
-    static void defineProbeParam(OFX::ImageEffectDescriptor& desc, OFX::PageParamDescriptor* page, const char* name,
-                                 const char* label, const char* hint, int defaultValue, int maximum) {
-        OFX::IntParamDescriptor* param = desc.defineIntParam(name);
-        param->setLabels(label, label, label);
-        param->setScriptName(name);
-        param->setHint(hint);
-        param->setDefault(defaultValue);
-        param->setRange(0, maximum);
-        param->setDisplayRange(0, maximum);
-        param->setAnimates(false);
-        page->addChild(*param);
     }
 };
 

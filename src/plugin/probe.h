@@ -1,7 +1,7 @@
 #pragma once
 
-// Phase 1b host probe: records what Resolve gives the plugin. Temporary; removed once the questions in
-// docs/DEVELOPMENT_PLAN.md are answered.
+// Log of what Resolve gives the plugin and what the plugin did. The detailed part is the host probe of docs/HOST_PROBE.md,
+// kept until the Color page (case 7) has been measured.
 
 #include "ofxCore.h"
 
@@ -39,9 +39,6 @@ OfxStatus tracedEntry(OfxPluginEntryPoint* entry, const char* action, const void
 
 // Raw arguments of the action running on this thread; null outside an action.
 OfxPropertySetHandle currentInArgs();
-
-// Starts the helper program from our bundle once per process and exchanges one message over a named pipe.
-void checkHelperProcessOnce();
 
 double milliseconds();  // steady clock
 

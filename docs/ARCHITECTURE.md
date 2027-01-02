@@ -1,6 +1,7 @@
 # Architecture
 
-Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013), not implemented.** Only the plugin shell and the host probe exist.
+Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Implemented and tested without Resolve: the worker process, the
+client and the picture conversion. Planned: `timing` (Mode 1), the result cache, and everything in Modes 2 and 3.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
@@ -110,19 +111,32 @@ DaVinci Resolve process                      Separate process
 | RifeMotionFX.ofx                   |       | rife_worker.exe             |
 |  plugin   OFX entry, Inspector     |       |  RIFE engine (ncnn, Vulkan) |
 |  timing   position, speed check    | ----> |  model loading              |
-|  frames   fetch, convert, cache    | <---- |  CPU fallback               |
+|  frames   fetch, convert, cache    | <---- |  CPU fallback (planned)     |
 |  client   worker IPC, cancellation |       |                             |
 +------------------------------------+       +-----------------------------+
              shared memory for pixels, named pipe for commands
 ```
 
-| Module | Responsibility | Testable without Resolve |
-|---|---|---|
-| `plugin` | OFX actions, parameters, messages | no |
-| `timing` | pure functions: position, timestep, speed check, holds, cuts | yes |
-| `frames` | float RGBA to engine format, signatures, cache | yes |
-| `client` | start, talk to and restart the worker | yes |
-| `worker` | inference only | yes, against the CLI |
+| Module | Responsibility | Where | Testable without Resolve |
+|---|---|---|---|
+| `plugin` | OFX actions, parameters, messages, log | `src/plugin` | partly, in the mini host |
+| `timing` | pure functions: position, timestep, speed check, holds, cuts | planned | yes |
+| `frames` | float RGBA to engine format and back | `src/core/frames.*` | yes |
+| cache | recent results | planned | yes |
+| `client` | start, talk to and restart the worker | `src/client` | yes, against a fake worker |
+| `worker` | protocol and inference | `src/worker` | yes, against the CLI |
+
+### How the plugin and the worker talk
+
+- One worker serves every use of the effect in a Resolve session. It starts with the first RIFE frame and ends with Resolve, also when
+  Resolve crashes. It holds about 530 MB of memory meanwhile. [Measured, outside Resolve]
+- The plugin writes both pictures to shared memory and sends one request over a named pipe (`src/worker/protocol.h`). The worker
+  writes the result to the same memory and answers.
+- The worker exits after any error. The client then tries the frame once more with a new worker.
+- Time-outs: 60 s for loading the model, 30 s for one frame. A time-out is not retried, and the worker is ended.
+- After a failed start, the next attempt waits 5 s, so that a wrong model folder does not slow every frame.
+- A cancelled render returns within about 50 ms. The worker finishes the frame, and its answer is thrown away.
+- The model folder comes from `%LOCALAPPDATA%\RIFEMotionFX\model_folder.txt`, written by `scripts\set_model.ps1`.
 
 ### Why a separate worker process
 
@@ -139,7 +153,8 @@ the worker causes trouble this decision can be reversed behind the `client` inte
 - Ask Resolve for CPU images: float RGBA, no tiles. Do not advertise OpenCL or CUDA support.
 - Resolve and RIFE share one GPU. Vulkan and OpenCL interop is out of scope.
 - **Flip vertically** before inference and back after. OFX images are bottom-up and the CLI sees top-down.
-- Swap channels as needed, pad to the model's alignment by repeating edges, then crop.
+- Swap channels to BGR. The upstream code pads the right and bottom with black to a multiple of 32 and crops afterwards, as the CLI
+  does. Repeating the edge instead might look better at the border; not tried.
 - Alpha is interpolated linearly; RIFE handles colour only.
 - First version uses 8-bit RGB for parity with the CLI. Higher precision comes later, because Resolve works in
   float and 8-bit can band in gradients.
@@ -161,7 +176,10 @@ Every key includes time, render scale, model and the settings that affect pixels
 
 ## Failure behaviour
 
-- Any failure outputs the nearest original frame and reports it once through the OFX message suite.
+- Any failure outputs the original frame. Each different problem is reported once per session through the OFX message suite, and every
+  time in the log. How Resolve shows such a message during a render is not known. [Unverified]
+- GPU errors and damaged model files, which upstream ignores, are reported (D-016). The worker also checks that the engine changed the
+  result picture at all.
 - A "Show Problems" switch marks held, cut or failed frames so they can be inspected.
 - Never blend or switch models silently.
 - Check `abort()` before inference and while waiting for the worker, but do not depend on it: the probe never saw a cancel.

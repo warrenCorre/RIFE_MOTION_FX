@@ -1,5 +1,6 @@
 #include "worker/engine.h"
 
+#include <exception>
 #include <filesystem>
 
 #include "gpu.h"
@@ -26,11 +27,13 @@ std::string Engine::load(const std::wstring& modelFolder) {
     gpu_ = ncnn::get_default_gpu_index();
     if (gpu_ < 0 || gpu_ >= ncnn::get_gpu_count()) return "no Vulkan GPU found";
     rife_ = std::make_unique<RIFE>(gpu_, false, false, false, 1, false, true);
-    if (rife_->load(modelFolder) != 0) {
-        rife_.reset();
-        return "model failed to load";
+    try {
+        if (rife_->load(modelFolder) == 0) return {};
+    } catch (const std::exception&) {
+        // Our copy of the upstream code throws when ncnn rejects a file (see CMakeLists.txt).
     }
-    return {};
+    rife_.reset();
+    return "the model files are damaged or not supported";
 }
 
 std::string Engine::interpolate(const unsigned char* frame0, const unsigned char* frame1, int width, int height, float timestep,
