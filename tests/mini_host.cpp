@@ -252,10 +252,10 @@ OfxStatus paramProps(OfxParamHandle h, OfxPropertySetHandle* out) {
     *out = handle(param(h)->props);
     return kOfxStatOK;
 }
-// Only double, integer and choice parameters exist so far.
+// Only double, integer, choice and boolean parameters exist so far.
 OfxStatus readParam(Param& p, va_list args) {
     const std::string& type = p.props.strings[kOfxParamPropType].at(0);
-    if (type == kOfxParamTypeInteger || type == kOfxParamTypeChoice) {
+    if (type == kOfxParamTypeInteger || type == kOfxParamTypeChoice || type == kOfxParamTypeBoolean) {
         *va_arg(args, int*) = static_cast<int>(p.value);
     } else {
         *va_arg(args, double*) = p.value;
@@ -607,12 +607,83 @@ void checkSpeed(OfxPlugin* plugin, Effect& instance) {
     source.media.clear();
 }
 
+// Smooth Held Drawings at 50% speed: a bright square jumps every three frames while the background gets a
+// little brighter, then another shot begins.
+void checkHolds(OfxPlugin* plugin, Effect& instance) {
+    constexpr int kWidth = 96, kHeight = 64, kFrames = 12, kCut = 9;
+    std::vector<Frame> frames;
+    for (int i = 0; i < kFrames; ++i) {
+        frames.push_back(makeFrame(kWidth, kHeight, 0, 1.0f));
+        for (int y = 0; y < kHeight; ++y) {
+            for (int x = 0; x < kWidth; ++x) {
+                const bool square = x / 24 == i / 3 && y >= 16 && y < 40;
+                const int level = i >= kCut ? 255 - (x + y) : square ? 200 : 20 + x % 7 + 2 * i;
+                for (int c = 0; c < 3; ++c) frames.back().pixels[static_cast<size_t>((y * kWidth + x) * 4 + c)] = static_cast<float>(level) / 255;
+            }
+        }
+    }
+    Clip& source = instance.clips[kOfxImageEffectSimpleSourceClipName];
+    Clip unused;
+    for (Frame& frame : frames) {
+        attachFrame(unused, frame);
+        source.media.push_back(&frame);
+    }
+    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
+    attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
+    PropertySet args = renderArgs(kWidth, kHeight);
+    setModelFolder("C:\\some folder\\good");
+    instance.params["speedPercent"].value = 50;
+    instance.params["smoothHolds"].value = 1;
+
+    // "what from-to", in frames of the clip.
+    const auto render = [&](double time, int srcFrame) {
+        source.renderTime = time;
+        source.srcFrame = srcFrame;
+        setDouble(handle(args), kOfxPropTime, 0, time);
+        setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, srcFrame);
+        CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+        CHECK(g_imagesOut == 0);
+        const std::string log = readLogs();
+        const auto frame = [&](const char* key) { return std::to_string(srcFrame + std::atoi(logged(log, "render", key).c_str())); };
+        return logged(log, "render", "shown") + " " + frame("from") + "-" + frame("to");
+    };
+    // The worker's picture is a mix of the two frames, so a pixel tells which frames and how much of each.
+    const auto mixed = [&](int first, int second, double amount) {
+        bool good = true;
+        for (size_t i = 0; i < static_cast<size_t>((kHeight - 1) * kWidth) * 4; ++i) {  // without the marked top row
+            const double a = frames[static_cast<size_t>(first)].pixels[i], b = frames[static_cast<size_t>(second)].pixels[i];
+            good &= std::abs(dst.pixels[i] - (a + (b - a) * amount)) < 0.003;
+        }
+        return good;
+    };
+    CHECK(render(0, 0) == "original 0-1" && dst.pixels == frames[0].pixels);
+    for (int time = 1; time < 18; ++time) {
+        const int from = time / 6 * 3, to = from + 3;
+        const std::string place = " " + std::to_string(from) + "-" + std::to_string(to);
+        if (to == kCut) break;
+        const std::string shown = render(time, time / 2);
+        CHECK(time % 6 == 0 ? shown.rfind("original", 0) == 0 : shown == "generated" + place);
+        CHECK(mixed(from, to, time % 6 / 6.0));
+    }
+    CHECK(render(8, 3) == "cached 3-6" && mixed(3, 6, 2 / 6.0));  // as if Resolve had rounded the other way
+    CHECK(render(17, 8) == "before_cut 8-8" && dst.pixels == frames[8].pixels);
+    CHECK(render(18, 8) == "next 8-8" && dst.pixels == frames[9].pixels);
+    CHECK(render(18, 9) == "original 9-10" && dst.pixels == frames[9].pixels);
+    CHECK(render(23, 11) == "same 11-12" && dst.pixels == frames[11].pixels);
+
+    instance.params["smoothHolds"].value = 0;
+    CHECK(render(1, 0) == "generated 0-1" && render(5, 2) == "generated 2-3" && mixed(2, 3, 0.5));
+    instance.params["speedPercent"].value = 100;
+    source.media.clear();
+}
+
 // For tools/compare_rife.py: slows a clip of raw BGR frames down to a whole percentage, as Resolve would, and writes
 // every output frame.
 struct RawJob {
     int width, height;
     const char *input, *output;
     int speed;
+    bool smoothHolds;
 };
 
 bool renderRaw(OfxPlugin* plugin, Effect& instance, const RawJob& job) {
@@ -641,6 +712,7 @@ bool renderRaw(OfxPlugin* plugin, Effect& instance, const RawJob& job) {
     PropertySet args = renderArgs(job.width, job.height);
     std::ofstream out(job.output, std::ios::binary);
     instance.params["speedPercent"].value = job.speed;
+    instance.params["smoothHolds"].value = job.smoothHolds;
     const int length = static_cast<int>(frames.size()) * 100 / job.speed;
     for (int time = 0; time < length; ++time) {
         source.renderTime = time;
@@ -649,7 +721,8 @@ bool renderRaw(OfxPlugin* plugin, Effect& instance, const RawJob& job) {
         setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, source.srcFrame);
         if (plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) != kOfxStatOK) return false;
         const std::string log = readLogs();
-        std::printf("%s %s\n", logged(log, "render", "shown").c_str(), logged(log, "render", "shown_ms").c_str());
+        const auto value = [&](const char* key) { return logged(log, "render", key); };
+        std::printf("%s %s %s %s\n", value("shown").c_str(), value("shown_ms").c_str(), value("from").c_str(), value("to").c_str());
         for (size_t i = 0; i < size; ++i) bgr[i] = static_cast<unsigned char>(std::lround(dst.pixels[at(i)] * 255.0f));
         out.write(reinterpret_cast<const char*>(bgr.data()), static_cast<std::streamsize>(size));
     }
@@ -716,6 +789,7 @@ void run(HMODULE module, const RawJob* job) {
     Param& reach = instance.params["probeReach"];
     reach.value = reach.props.ints[kOfxParamPropDefault].at(0);
     CHECK(reach.value == 0.0);
+    CHECK(instance.params["smoothHolds"].props.ints[kOfxParamPropDefault].at(0) == 0);
     PropertySet createArgs;
     setString(handle(createArgs), kOfxImageEffectPropResolvePage, 0, "Edit");
     setString(handle(instance.props), kOfxImageEffectPropSrcFilePath, 0, "C:\\private folder\\clip.mp4");
@@ -765,6 +839,7 @@ void run(HMODULE module, const RawJob* job) {
     checkSlowMotion(plugin, instance);
     reach.value = 0;
     checkSpeed(plugin, instance);
+    checkHolds(plugin, instance);
 
     PropertySet needed;
     PropertySet neededArgs;
@@ -772,6 +847,11 @@ void run(HMODULE module, const RawJob* job) {
     CHECK(plugin->mainEntry(kOfxImageEffectActionGetFramesNeeded, handle(instance), handle(neededArgs),
                             handle(needed)) == kOfxStatOK);
     CHECK((needed.doubles["OfxImageClipPropFrameRange_Source"] == std::vector<double>{10.0, 11.0}));
+    instance.params["smoothHolds"].value = 1;
+    PropertySet neededForHolds;
+    CHECK(plugin->mainEntry(kOfxImageEffectActionGetFramesNeeded, handle(instance), handle(neededArgs),
+                            handle(neededForHolds)) == kOfxStatOK);
+    CHECK((neededForHolds.doubles["OfxImageClipPropFrameRange_Source"] == std::vector<double>{5.0, 16.0}));
 
     const std::string log = readLogs();
     CHECK(log.find("prop=OfxPropName value=\"com.github.warrencorre.RMFXMiniHost\"") != std::string::npos);
@@ -788,10 +868,10 @@ void run(HMODULE module, const RawJob* job) {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // keep the output if the plugin crashes
     RawJob job = {};
-    if (argc == 7) {
-        job = {std::atoi(argv[2]), std::atoi(argv[3]), argv[4], argv[5], std::atoi(argv[6])};
+    if (argc == 7 || (argc == 8 && std::strcmp(argv[7], "smooth") == 0)) {
+        job = {std::atoi(argv[2]), std::atoi(argv[3]), argv[4], argv[5], std::atoi(argv[6]), argc == 8};
     } else if (argc != 2) {
-        std::printf("usage: mini_host <plugin.ofx> [<width> <height> <frames.bgr> <output.bgr> <speed in %%>]\n");
+        std::printf("usage: mini_host <plugin.ofx> [<width> <height> <frames.bgr> <output.bgr> <speed in %%> [smooth]]\n");
         return 2;
     }
     const char* logFolder = std::getenv("RMFX_DATA_DIR");

@@ -157,3 +157,16 @@ error, which is not safe after the GPU has been lost.
 The plugin is not told when something before it changes, such as another effect or the clip's trim. A key made from time could then
 return an old picture. Hashing both pictures costs a few milliseconds and cannot go stale. Cost: the two pictures must be fetched and
 converted even when the result is known, about 30 ms at 1080p, against 700 ms for a new frame.
+
+## D-018: Recognise held drawings by comparing each change with its neighbours
+
+2027-01-02. Accepted.
+
+**Why:** the first real render matched the CLI, but 23 of 53 source steps had no movement and the user saw dead frames. A fixed limit
+failed on real anime: noise and camera moves change held frames more in one scene than a new drawing does in another.
+
+Each change is measured after allowing for a small shift, then compared with the changes next to it. See "Held drawings" in
+ARCHITECTURE.md. The movement is limited to 4 source frames, so a long still moment stays still.
+
+Off by default, because it changes the animator's timing. Cut protection belongs to the same switch, so that the plugin without it stays
+identical to the CLI.

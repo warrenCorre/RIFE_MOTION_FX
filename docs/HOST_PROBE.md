@@ -1,7 +1,7 @@
 # Host probe (Phase 1, step 1b)
 
 The probe records what Resolve gives the plugin. Status: **cases 1 to 6, 8 and 9 measured with plugin 0.2 in Resolve on 2027-01-02;
-case 7 not run yet.** Plugin 0.4 keeps the log and Probe Reach, now 0 by default: set it to 8 for case 7. Test Brightness, Probe Delay
+case 7 not run yet.** The plugin keeps the log and Probe Reach, now 0 by default: set it to 8 for case 7. Test Brightness, Probe Delay
 and the helper process existed in 0.2 only; Speed %, Clip Frame Rate and the real worker replaced them. `core/frame_code` and `tools/read_codes` stay useful for
 checking renders.
 
@@ -36,8 +36,9 @@ images received at the current time and at neighbouring times, as `frame/signatu
 - `no_image` or `error` when Resolve returns nothing
 
 `active` counts renders running at the same time; `aborted` and, in 0.2, `delay_done_ms` show cancellation. From 0.4, `shown` says
-which picture was output: `original`, `next` (the next original), `same` (both originals are equal), `generated`, `cached`, `cancelled` or
-`failed` (with `error`). `step` is the number of source frames per timeline frame, `timestep` the position between the two originals, and
+which picture was output: `original`, `next` (the next original), `same` (both originals are equal), `generated`, `cached`, `before_cut` (held until
+another shot begins, from 0.5), `cancelled` or `failed` (with `error`). From 0.5, `from` and `to` are the two source frames the picture lies
+between, counted from `srcframe`. `step` is the number of source frames per timeline frame, `timestep` the position between the two originals, and
 `shown_ms` the time until the picture was ready.
 
 ## Test procedure

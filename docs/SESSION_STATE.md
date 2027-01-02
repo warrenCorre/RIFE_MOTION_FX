@@ -4,10 +4,10 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, steps 1 to 5 work in Resolve; open: ending the worker during a render, and step 6 |
-| Source code | plugin 0.4: RIFE slow motion at one constant speed (Mode 1) |
-| Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
-| Working features | in Resolve 21 Free: RIFE slow motion at 25%, rendered by the user and measured |
+| Stage | Phase 3 started: Smooth Held Drawings built, not yet tried in Resolve. Phase 2 open: ending the worker during a render, step 6 |
+| Source code | plugin 0.5: RIFE slow motion at one constant speed (Mode 1), optional smoothing of held drawings |
+| Build status | Release and Debug build cleanly; 7 of 7 tests pass in both |
+| Working features | in Resolve 21 Free: RIFE slow motion at 25% (0.4). Outside Resolve only: Smooth Held Drawings (0.5) |
 | Installed version | 0.4 with rife-v4.6, installed 2027-01-02 |
 | Known bugs | none |
 | Current commit | run `git log -1` |
@@ -32,6 +32,7 @@ Last updated: 2027-01-02
 - `tools/rife_frames.cpp` and `tools/compare_rife.py`: our engine matches the installed CLI
 - Worker process, client, picture conversion and their tests; connected to the plugin (D-016)
 - Mode 1: position from Speed % and Clip Frame Rate, `SrcFrame` check, result cache (D-017)
+- Smooth Held Drawings: held drawings and cuts found by comparing source frames (D-018)
 
 ## Current architecture
 
@@ -48,6 +49,12 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.5 in the mini host with real RIFE, 36 frames of the same anime clip at 25%, Smooth Held Drawings on: [Measured]
+
+- In 132 output frames, 38 steps were nearly still in the 0.4 render and none now. No failures. By eye: lines stay sharp, but at the
+  largest jump (a mouth from nearly closed to wide open) the lower lip and teeth smudge for about 3 frames.
+- About 0.80 s per new 1080p frame, against 0.70 s without the switch. With the switch off, the CLI comparison gives the same results as 0.4.
 
 2027-01-02, plugin 0.4 in Resolve 21 Free, a real anime clip at 25%, rendered by the user to H.264: [Measured]
 
@@ -114,11 +121,10 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Ask the user to choose the order. Recommended: Phase 3's smoothing of held drawings first, because it is what the user misses.
+The user has a before/after video (`build/demo/before_after.mp4`, not in Git). If they like it: close Resolve, `scripts\install.ps1`
+(administrator approval), then render the same clip with Smooth Held Drawings on, and check the log: `from`, `to`, no `failed`, time per frame.
 
-- Phase 3: find the real drawings around the current frame by comparing fetched neighbours (measured up to 8 frames away), and place the
-  output frame between those two instead of between two source frames. Optional control, off by default. Grain and compression noise make
-  held frames differ slightly, so equality is not enough. Cuts must not be interpolated.
-- Phase 2, still open: end `rife_worker.exe` during a render in Resolve; step 6, automatic speed.
+Then, in this order unless the user says otherwise: try the switch on other shots (cuts, fast action, a pan behind a held character); end
+`rife_worker.exe` during a render in Resolve; step 6, automatic speed.
 
 The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

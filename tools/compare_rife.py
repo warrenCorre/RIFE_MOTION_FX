@@ -81,7 +81,7 @@ def main():
                                  str(w), str(h), work / f"{name}.bgr", work / f"{name}_plugin.bgr", "25"],
                                 env={**os.environ, "RMFX_DATA_DIR": str(data)}, capture_output=True, text=True)
         shown = [line.split() for line in plugin.stdout.splitlines() if line.split()[0] in KINDS]
-        if plugin.returncode or [kind for kind, _ in shown] != KINDS[:4] * 2 + KINDS[:1] + ["same"] * 3:
+        if plugin.returncode or [line[0] for line in shown] != KINDS[:4] * 2 + KINDS[:1] + ["same"] * 3:
             print(f"{name} FAILED\n{plugin.stdout}")
             return 1
         ours = np.fromfile(work / f"{name}_plugin.bgr", np.uint8).reshape(12, -1)
@@ -89,7 +89,7 @@ def main():
         exact = all((ours[i * 4] == frames[i].ravel()).all() for i in range(3))
         exact &= bool((ours[[1, 2, 3, 5, 6, 7]] == engine).all())
         passed &= exact
-        print(f"{name}: originals and engine frames {'exact' if exact else 'DIFFER'}; ms:", *(ms for _, ms in shown))
+        print(f"{name}: originals and engine frames {'exact' if exact else 'DIFFER'}; ms:", *(line[1] for line in shown))
         for i in range(12):
             reference = np.frombuffer(ffmpeg("-i", output / f"{i + 1:08}.png", *raw, "-"), np.uint8)
             db, largest = decibels(ours[i], reference)

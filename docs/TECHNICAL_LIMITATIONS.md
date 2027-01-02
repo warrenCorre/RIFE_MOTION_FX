@@ -67,13 +67,14 @@ Questions 1 to 3 and 9 settled the Phase 1 gate (D-013). New questions from it:
 
 These come from the technique and no setting removes them completely:
 
-- **Scene cuts** must be held, not interpolated. Detection will sometimes be wrong in both directions.
+- **Scene cuts** must be held, not interpolated. Smooth Held Drawings does that; without it, RIFE blends across a cut. Detection will
+  sometimes be wrong in both directions: a cut between two similar shots can be missed.
 - **Held drawings** look frozen unless interpolated across the whole hold. Doing that changes the animator's
-  timing, so it must be optional.
+  timing, so it must be optional. Smooth Held Drawings (0.5) does it, over at most 4 source frames.
 - **Large jumps** between drawings, smears, impact frames, motion lines and crossing characters can warp or
   ghost. Slowing down fast footage makes this easier to see.
 - **Layers on different cadences.** A panning background on ones behind a character on twos never looks like a
-  repeat, so the character can still stutter.
+  repeat, so the character can still stutter. Slow camera moves, up to about 12 pixels per frame at 1080p, are allowed for.
 - **Text and overlays** can wobble.
 
 Duplicate detection reduces some problems. It does not guarantee artifact-free output.

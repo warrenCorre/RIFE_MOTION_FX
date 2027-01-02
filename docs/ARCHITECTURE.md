@@ -1,7 +1,7 @@
 # Architecture
 
-Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 is implemented and tested outside Resolve, with a Speed %
-control; not yet tried in Resolve. Planned: automatic speed and Mode 2.
+Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 works in Resolve with a Speed % control (0.4).
+Smooth Held Drawings (0.5) is tested outside Resolve only. Planned: automatic speed and Mode 2.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
@@ -57,6 +57,28 @@ result does not depend on the order in which Resolve renders.
 
 Where both pictures are the same, at the end of the media or in a held drawing, the original is output. Speeds above 100% are not
 offered.
+
+### Held drawings (0.5, optional, off by default)
+
+Anime shows most drawings for two or three frames, so the movement between neighbouring frames comes in jumps. With **Smooth Held
+Drawings** on, step 3 joins drawings instead of frames:
+
+1. Compare neighbouring source frames, up to 5 before and 6 after the current one, as pictures of about 480x270. Each 16-pixel block is
+   matched within 3 pixels in every direction (12 at 1080p), so a drifting camera counts little. The change is the mean of the 1% of
+   blocks that differ most, because a mouth is small.
+2. A change is a **held drawing** when it is tiny, or when it is less than half of the change next to it. A fixed limit cannot work: in
+   one scene held frames differed by 14, in another new drawings by 4. [Measured]
+3. The output lies between the start of the current drawing and the start of the next one. A longer hold than 4 frames stays still, and
+   its movement takes the last 4.
+4. **Cuts:** when the typical block differs by more than 28 of 255 (less in dark shots), the drawing before the cut is shown until the cut.
+
+The decision for each frame depends only on the frames around it, so every output frame of one drawing gets the same answer.
+
+[Measured] on 1,900 frames of a TV episode and one 96-frame clip: drawings on twos and threes were found throughout, and all 21 cuts
+identified by eye, with no false one. The limits were chosen on the same material, and only one dark cut was in it. Other shows, heavy
+grain and filmed footage are untested. [Unverified]
+
+Cost: about 100 ms more per 1080p frame.
 
 ### Automatic speed (after the Speed % control works)
 
@@ -123,7 +145,8 @@ DaVinci Resolve process                      Separate process
 | Module | Responsibility | Where | Testable without Resolve |
 |---|---|---|---|
 | `plugin` | OFX actions, parameters, messages, log | `src/plugin` | partly, in the mini host |
-| `timing` | pure functions: position, timestep, speed check, holds, cuts | `src/core/timing.*`; holds and cuts planned | yes |
+| `timing` | pure functions: position, timestep, speed check | `src/core/timing.*` | yes |
+| `drawings` | held drawings and cuts | `src/core/drawings.*` | yes |
 | `frames` | float RGBA to engine format and back | `src/core/frames.*` | yes |
 | cache | recent results | `src/core/result_cache.*` | yes |
 | `client` | start, talk to and restart the worker | `src/client` | yes, against a fake worker |
@@ -197,8 +220,8 @@ clip, an earlier effect or the preview size therefore cannot bring back a wrong 
 | Keyframeable speed or source frame | feasible; Mode 2, Phase 4 |
 | Automatic speed | feasible for whole percentages once the media length is known |
 | Speed curves | Resolve's Retime Curves cannot be followed; keyframes in the plugin (Mode 2) |
-| Smooth held drawings, longest hold, tolerance | feasible |
-| Scene-cut threshold | feasible |
+| Smooth held drawings | built (0.5); longest hold and tolerance are fixed for now |
+| Scene-cut threshold | feasible; fixed for now |
 | Processing resolution | feasible; draft only, must be clearly labelled |
 | GPU / CPU | feasible; CPU is about 3.5x slower at 540p |
 | Interpolation multiplier, target frame rate | **not meaningful** in a filter: the timeline fixes the output rate |

@@ -1,6 +1,7 @@
 // RIFE Motion FX: fills in the frames of a clip that Resolve slows down at a constant speed (Mode 1 in
 // docs/ARCHITECTURE.md). Also records what Resolve gives the plugin (see probe.h).
 
+#include "core/drawings.h"
 #include "core/frame_code.h"
 #include "core/frames.h"
 #include "core/timing.h"
@@ -18,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -33,6 +35,7 @@ constexpr char kDescription[] =
     "same speed here. Works at one constant forward speed; ramps and reverse show Resolve's own frames.";
 constexpr char kParamSpeed[] = "speedPercent";
 constexpr char kParamClipRate[] = "clipFrameRate";
+constexpr char kParamHolds[] = "smoothHolds";
 constexpr char kParamReach[] = "probeReach";
 
 // The order is saved in projects: add new rates at the end only. 0 is the timeline's own rate.
@@ -82,11 +85,14 @@ public:
           source_(fetchClip(kOfxImageEffectSimpleSourceClipName)),
           speed_(fetchDoubleParam(kParamSpeed)),
           clipRate_(fetchChoiceParam(kParamClipRate)),
+          smoothHolds_(fetchBooleanParam(kParamHolds)),
           reach_(fetchIntParam(kParamReach)) {}
 
     void getFramesNeeded(const OFX::FramesNeededArguments& args, OFX::FramesNeededSetter& frames) override {
         const int reach = reach_->getValueAtTime(args.time);
-        frames.setFramesNeeded(*source_, {args.time - reach, args.time + std::max(reach, 1)});
+        const bool holds = smoothHolds_->getValueAtTime(args.time);
+        frames.setFramesNeeded(*source_, {args.time - std::max(reach, holds ? rmfx::kLookBack : 0),
+                                          args.time + std::max(reach, holds ? rmfx::kLookAhead : 1)});
     }
 
     void render(const OFX::RenderArguments& args) override {
@@ -114,14 +120,15 @@ public:
     }
 
 private:
-    enum class What { original, next, same, generated, cached, cancelled, failed };
+    enum class What { original, next, same, generated, cached, beforeCut, cancelled, failed };
     struct Shown {
         What what;
         double timestep;
         std::string error;
+        rmfx::Span span = {0, 1};  // the source frames it lies between, counted from the one Resolve shows
     };
     static const char* name(What what) {
-        constexpr const char* kNames[] = {"original", "next", "same", "generated", "cached", "cancelled", "failed"};
+        constexpr const char* kNames[] = {"original", "next", "same", "generated", "cached", "before_cut", "cancelled", "failed"};
         return kNames[static_cast<int>(what)];
     }
 
@@ -147,34 +154,60 @@ private:
             return {What::failed, 0.0, "Resolve did not say which source frame it shows"};
         }
         const rmfx::Placement p = rmfx::placeFrame(args.time, step, sourceFrame);
-        if (p.place == rmfx::Place::onFrame) return original();
         if (p.place == rmfx::Place::wrongSpeed) {
             return {What::failed, 0.0,
                     "Speed % does not match the clip. Enter the speed from Change Clip Speed, and the clip's own frame rate if it "
                     "differs from the timeline. Ramps and reverse do not work yet"};
         }
         try {
-            const std::unique_ptr<OFX::Image> next(source_->fetchImage(args.time + 1));
-            if (!next || !next->getPixelData() || !isFloatRgba(*next)) {
-                return {What::failed, p.timestep, "the next source frame is not available"};
+            const bool smooth = smoothHolds_->getValueAtTime(args.time);
+            if (p.place == rmfx::Place::onFrame && !smooth) return original();
+            const rmfx::Span span = smooth ? findSpan(args.time, src, sourceFrame) : rmfx::Span{0, 1};
+            if (p.place == rmfx::Place::onFrame && span.from == 0) return original();
+            if (p.place == rmfx::Place::onNextFrame && span.to <= 1) {
+                rmfx::copyPixels(view(*fetchSource(args.time + 1)), out, window);
+                return {What::next, 0.0, {}, span};
             }
-            if (p.place == rmfx::Place::onNextFrame) {
-                rmfx::copyPixels(view(*next), out, window);
-                return {What::next, 0.0, {}};
+            if (span.from == span.to) {
+                rmfx::copyPixels(view(src), out, window);
+                return {What::beforeCut, 0.0, {}, span};
             }
-            const rmfx::InterpolationResult result = rmfx::interpolateImages(
-                view(src), view(*next), static_cast<float>(p.timestep), out, window, [this] { return abort(); });
+            const double position = p.place == rmfx::Place::onNextFrame ? 1.0 : p.timestep;
+            const double timestep = (position - span.from) / (span.to - span.from);
+            const std::unique_ptr<OFX::Image> first = span.from == 0 ? nullptr : fetchSource(args.time + span.from);
+            const std::unique_ptr<OFX::Image> second = fetchSource(args.time + span.to);
+            const rmfx::InterpolationResult result =
+                rmfx::interpolateImages(view(first ? *first : src), view(*second), static_cast<float>(timestep), out, window,
+                                        [this] { return abort(); });
             switch (result.outcome) {
-                case rmfx::Outcome::generated: return {What::generated, p.timestep, {}};
-                case rmfx::Outcome::cached: return {What::cached, p.timestep, {}};
-                case rmfx::Outcome::same: return {What::same, p.timestep, {}};
-                case rmfx::Outcome::cancelled: return {What::cancelled, p.timestep, {}};
+                case rmfx::Outcome::generated: return {What::generated, timestep, {}, span};
+                case rmfx::Outcome::cached: return {What::cached, timestep, {}, span};
+                case rmfx::Outcome::same: return {What::same, timestep, {}, span};
+                case rmfx::Outcome::cancelled: return {What::cancelled, timestep, {}, span};
                 case rmfx::Outcome::failed: break;
             }
-            return {What::failed, p.timestep, result.error};
+            return {What::failed, timestep, result.error, span};
         } catch (...) {
-            return {What::failed, p.timestep, "not enough memory, or the next source frame could not be read"};
+            return {What::failed, p.timestep, "not enough memory, or a source frame near this one could not be read"};
         }
+    }
+
+    std::unique_ptr<OFX::Image> fetchSource(double time) {
+        std::unique_ptr<OFX::Image> image(source_->fetchImage(time));
+        if (!image || !image->getPixelData() || !isFloatRgba(*image)) throw std::runtime_error("no source frame");
+        return image;
+    }
+
+    // Looks at the source frames nearby. Keeps only small copies of them: eleven 1080p frames would be 350 MB.
+    rmfx::Span findSpan(double time, const OFX::Image& src, int sourceFrame) {
+        rmfx::Thumbnail known[rmfx::kLookBack + rmfx::kLookAhead + 1];
+        const auto thumbnail = [&](int offset) -> const rmfx::Thumbnail& {
+            rmfx::Thumbnail& t = known[offset + rmfx::kLookBack];
+            if (t.width == 0) t = rmfx::makeThumbnail(view(offset == 0 ? src : *fetchSource(time + offset)));
+            return t;
+        };
+        return rmfx::movementSpan(
+            [&](int i) { return rmfx::compareFrames(thumbnail(i), thumbnail(i + 1)); }, sourceFrame);
     }
 
     // Shows each problem once per session: a message for every frame would make Resolve unusable.
@@ -216,6 +249,8 @@ private:
             .add("here", describeImage(src))
             .add("step", step)
             .add("timestep", shown.timestep)
+            .add("from", shown.span.from)
+            .add("to", shown.span.to)
             .add("shown", name(shown.what))
             .add("shown_ms", probe::milliseconds() - start);
         if (!shown.error.empty()) line.add("error", '"' + shown.error + '"');
@@ -245,6 +280,7 @@ private:
     OFX::Clip* source_;
     OFX::DoubleParam* speed_;
     OFX::ChoiceParam* clipRate_;
+    OFX::BooleanParam* smoothHolds_;
     OFX::IntParam* reach_;
     const int instance_ = g_nextInstance++;
 };
@@ -313,6 +349,15 @@ public:
         rate->setDefault(0);
         rate->setAnimates(false);
         page->addChild(*rate);
+
+        OFX::BooleanParamDescriptor* holds = desc.defineBooleanParam(kParamHolds);
+        holds->setLabels("Smooth Held Drawings", "Smooth Held Drawings", "Smooth Held Drawings");
+        holds->setScriptName(kParamHolds);
+        holds->setHint("For anime, which shows most drawings for 2 or 3 frames. Spreads each movement over that whole time, and "
+                       "never blends across a cut. This changes the timing of the animation.");
+        holds->setDefault(false);
+        holds->setAnimates(false);
+        page->addChild(*holds);
 
         OFX::IntParamDescriptor* reach = desc.defineIntParam(kParamReach);
         reach->setLabels("Probe Reach", "Probe Reach", "Probe Reach");
