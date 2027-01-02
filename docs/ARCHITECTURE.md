@@ -1,81 +1,103 @@
 # Architecture
 
-Status: **proposed**. Nothing here is implemented. Items marked (probe) depend on Phase 1 results.
-Evidence labels are defined in RESEARCH.md.
-
-> **Probe result, 2027-01-02.** Mode 1 cannot work as written below. Neighbouring fetches return consecutive *source* frames,
-> not the slowed stream, so runs of repeats cannot be found by looking around the current frame. The two originals are
-> easier to get than planned; the position between them has to come from somewhere else. At constant speed it is
-> `time * speed`, also for trimmed clips, so only the speed is missing. Ramps have no such rule yet. The modes will be
-> revised at the Phase 1 gate. See HOST_PROBE.md.
+Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013), not implemented.** Only the plugin shell and the host probe exist.
+Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
 
-An OFX filter cannot lengthen its clip, and Resolve does not appear to offer the OFX Retimer context.
+An OFX filter cannot lengthen its clip, and Resolve does not offer the OFX Retimer context. [Measured]
 So the plugin cannot simply "be Twixtor". Something else must own the clip's duration.
 
-Resolve already does that well: Change Clip Speed, Retime Controls and Retime Curves set both the duration
-and the ramp. Its weakness is only how it fills the gaps. The design is therefore:
+Resolve already does that well. Its weakness is only how it fills the gaps. The design is therefore:
 
 > **Resolve owns time. The plugin owns the pixels in between.**
 
-## Mode 1: Follow Resolve Retime (primary)
+## What Resolve gives the plugin
+
+On the Edit page, for an output frame at time `t`: [Measured]
+
+- `SrcFrame`, the whole number of the source frame shown, also in ramps and in reverse
+- the source pictures around it: fetching `t + k` returns source frame `SrcFrame + k`, also beyond a trim
+- the clip's frame range, whose length is the slowed length of the whole media
+
+It does not give the speed or the position between two source frames.
+
+## Mode 1: Follow Resolve Speed (primary, Phase 2)
 
 User workflow:
 
-1. Slow the clip with Resolve's own speed tools, including ramps and curves.
-2. Set Retime Process to **Nearest**, so Resolve repeats original frames instead of blending them.
-3. Apply RIFE Motion FX. It replaces the repeats with generated frames.
+1. Slow the clip with Change Clip Speed, at one constant speed.
+2. Set Retime Process to **Nearest**, so Resolve delivers original frames instead of blends.
+3. Apply RIFE Motion FX and enter the same speed in **Speed %**.
 
-How it works for a clip at 25% speed:
+How it works for a clip at 25%:
 
 ```text
-Timeline time      100  101  102  103  104
-Resolve supplies    A    A    A    A    B
-Plugin outputs      A   .25  .50  .75   B
+Time                  100   101   102   103   104
+Resolve shows          25    25    25    25    26
+Position = t * speed   25  25.25  25.5  25.75  26
+Plugin outputs         25   .25   .50   .75    26
 ```
 
 For output time `t`:
 
-1. Find the run of identical frames containing `t`: first time `a`, first time of the next image `b`.
-2. `timestep = (t - a) / (b - a)`
-3. Output the original at timestep 0, otherwise `RIFE(image(a), image(b), timestep)`.
+1. `position = t * speed`; `s = floor(position)`; `timestep = position - s`
+2. Check that `s` equals `SrcFrame`. If not, output the original frame and report it.
+3. Output the original at timestep 0, otherwise `RIFE(fetch(t), fetch(t + 1), timestep)`.
 
-This needs no clip start position and no knowledge of the speed, which Resolve does not expose. It follows
-ramps because each run has its own length. Sections at 100% or faster have no repeats and pass through.
+This is correct for trimmed clips, because `t` counts from the start of the media. Each frame is computed on its own, so the
+result does not depend on the order in which Resolve renders.
 
-Finding runs:
+Frames at 100% pass through. At the end of the media both pictures are the same, and the original is output. Whether speeds
+above 100% should do anything is open.
 
-- `OfxImageEffectPropSrcFrame` gives the source frame for the current time (probe).
-- Neighbouring times need an image comparison, cached as `time -> signature`.
-- Same source frame means a host repeat. Different source frame with the same picture means a **held drawing**.
-  Keeping these apart lets "smooth held drawings" be a separate user choice.
+### Automatic speed (after the Speed % control works)
 
-Known weakness: inside a ramp, run lengths are whole frames, so motion speed changes in small steps rather
-than perfectly smoothly. This must be judged on real footage. Possible fix: fit a smooth curve through
-neighbouring run boundaries.
+`speed = media frames / range length`, rounded to the simplest percentage that fits. Calculated against the rounding rule seen in
+the probe, which rests on one clip with an uneven length:
 
-Required host behaviour (probe): Edit page retiming is applied before the filter, and `fetchImage` at other
-times returns the retimed stream. The frame-rate conform measurements in `rife-ofx` point that way.
+| Speeds | Media length | Result |
+|---|---|---|
+| whole percentages | 100 frames or more | always exact |
+| whole percentages | 24 to 48 frames | 19 to 45% of speeds have more than one answer |
+| two decimals | 240 frames | exact for only 19% |
 
-## Mode 2: Plugin Speed (secondary)
+So automatic speed may be offered only where there is one answer, and Speed % remains for everything else. It also needs the
+media's frame count, which Resolve does not supply. Reading it from the source file is planned but untested. [Unverified]
 
-The clip stays at 100% and the plugin chooses the source position from its own parameters:
+### What the SrcFrame check catches
 
-- **Speed %** for constant speed
-- **Source Frame**, keyframeable, for ramps
+Run on the probe logs with the speed worked out from the range: [Measured]
 
-The clip's duration does not change. At 50% the clip shows the first half of its action, so the user must
-extend the clip edge. That works when the clip was trimmed from longer media, and not when the media ends.
+| Clip | Frames that pass |
+|---|---|
+| 100%, 51%, 25%, trimmed 25% | all |
+| ramp | 3 of 480 |
+| reverse 50% | 0 of 239 |
 
-With `SrcFrame`, a keyframed absolute source frame can be resolved without the clip start:
-`requestedTime = t + (targetFrame - srcFrame(t))` (probe).
+A slightly wrong Speed % passes near the start of the media and fails later, so some frames would be interpolated and others not.
+The message must say that the speed does not match.
 
-## Mode 3: Baked media (fallback)
+### Not covered by Mode 1
 
-A helper reproduces the existing CLI workflow and writes a high-frame-rate file, which the user imports and
-retimes in Resolve. It gives exact baseline quality and depends on no OFX temporal behaviour. Import is manual,
-because scripting is a Studio feature. Build this only if Mode 1 fails its probes.
+- **Ramps and curves.** The position inside a ramp is unknown. The plugin outputs Resolve's frames and says so. See Mode 2.
+- **Reverse.** Same idea counting down, with a start offset known to within half a frame. Phase 4.
+- **Media whose frame rate differs from the timeline.** Not probed. Must be probed before it is supported.
+
+## Mode 2: Plugin Speed (for ramps, Phase 4)
+
+The plugin gets its own keyframeable control, so it knows the exact position at every frame. Resolve's speed tools only
+set the clip's length: at a constant speed, or by trimming.
+
+For a wanted source position `p`, with `s = floor(p)`:
+`RIFE(fetch(t + s - SrcFrame), fetch(t + s + 1 - SrcFrame), p - s)`.
+
+Fetching relative to `SrcFrame` was measured up to 8 frames away. Ramps can need far more, which must be probed first.
+The exact control (speed or source frame) is a Phase 4 decision.
+
+## Mode 3: Baked media (not planned)
+
+A helper would write a high-frame-rate file for manual import. The gate does not need it. It stays on paper as a last resort.
 
 ## Components
 
@@ -84,7 +106,7 @@ DaVinci Resolve process                      Separate process
 +------------------------------------+       +-----------------------------+
 | RifeMotionFX.ofx                   |       | rife_worker.exe             |
 |  plugin   OFX entry, Inspector     |       |  RIFE engine (ncnn, Vulkan) |
-|  timing   runs, holds, timestep    | ----> |  model loading              |
+|  timing   position, speed check     | ----> |  model loading              |
 |  frames   fetch, convert, cache    | <---- |  CPU fallback               |
 |  client   worker IPC, cancellation |       |                             |
 +------------------------------------+       +-----------------------------+
@@ -94,7 +116,7 @@ DaVinci Resolve process                      Separate process
 | Module | Responsibility | Testable without Resolve |
 |---|---|---|
 | `plugin` | OFX actions, parameters, messages | no |
-| `timing` | pure functions: runs, timestep, holds, cuts | yes |
+| `timing` | pure functions: position, timestep, speed check, holds, cuts | yes |
 | `frames` | float RGBA to engine format, signatures, cache | yes |
 | `client` | start, talk to and restart the worker | yes |
 | `worker` | inference only | yes, against the CLI |
@@ -145,12 +167,14 @@ Every key includes time, render scale, model and the settings that affect pixels
 | Control | Assessment |
 |---|---|
 | Interpolation model | feasible |
-| Mode, Speed %, Source Frame keyframes | feasible as ordinary parameters |
-| Speed curves | use Resolve's Retime Curves (Mode 1); a custom graph is not planned |
+| Speed % | feasible; Mode 1 |
+| Keyframeable speed or source frame | feasible; Mode 2, Phase 4 |
+| Automatic speed | feasible for whole percentages once the media length is known |
+| Speed curves | Resolve's Retime Curves cannot be followed; keyframes in the plugin (Mode 2) |
 | Smooth held drawings, longest hold, tolerance | feasible |
 | Scene-cut threshold | feasible |
 | Processing resolution | feasible; draft only, must be clearly labelled |
 | GPU / CPU | feasible; CPU is about 3.5x slower at 540p |
-| Interpolation multiplier, target frame rate | **not meaningful** in a filter: the timeline fixes the output rate. Mode 3 only |
+| Interpolation multiplier, target frame rate | **not meaningful** in a filter: the timeline fixes the output rate |
 | Progress display | uncertain: depends on how Resolve treats the OFX progress suite (probe) |
 | Cache size and clear button | feasible |

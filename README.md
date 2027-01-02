@@ -9,13 +9,13 @@ reverse and a trimmed clip have been measured.** See [docs/SESSION_STATE.md](doc
 
 ## Intended use
 
-1. Slow a clip with Resolve's own speed controls or retime curves.
+1. Slow a clip with Resolve's Change Clip Speed, at one constant speed.
 2. Set its Retime Process to Nearest.
-3. Drag RIFE Motion FX onto the clip.
+3. Drag RIFE Motion FX onto the clip and enter the same speed.
 4. Let Resolve cache it, or render.
 
-This design is being tested inside Resolve in Phase 1. The first measurements mean that the way the plugin learns a
-clip's speed must change, so the steps above may change too.
+This is the design chosen after measuring how Resolve delivers frames; it is not built yet. Speed ramps are planned for a
+later phase, with keyframes inside the plugin.
 
 ## Target
 

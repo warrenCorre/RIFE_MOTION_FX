@@ -4,7 +4,7 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 1: step 1a complete; step 1b cases 1 to 6 measured in Resolve, cases 7 and 8 open |
+| Stage | Phase 1 gate decided (D-013); Phase 2 not started |
 | Source code | plugin 0.2, the host probe; no interpolation |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
@@ -25,12 +25,13 @@ Last updated: 2027-01-02
 - Step 1b probe, readable test clip and `read_codes` tool (HOST_PROBE.md)
 - Step 1b cases 1 to 3 (100%, 51%, 25%) rendered by the user and analysed
 - Step 1b cases 4 to 6 (ramp, reverse, trimmed) rendered and analysed
+- Phase 1 gate: Mode 1 at constant speed, position calculated from the speed (D-013)
 
 ## Current architecture
 
-Only the plugin shell exists (`src/plugin`, `src/core`). The rest is proposed: Resolve's own speed
-tools set the timing; the plugin replaces repeated frames with RIFE frames made by a separate worker process. The probe
-showed that the planned way of finding the timing does not work. See ARCHITECTURE.md and HOST_PROBE.md.
+Only the plugin shell exists (`src/plugin`, `src/core`). The rest is designed, not built: Resolve's Change
+Clip Speed sets the length; the plugin calculates each frame's position from a Speed % control and fills in RIFE frames made by a
+separate worker process. See ARCHITECTURE.md.
 
 ## Dependencies
 
@@ -77,8 +78,7 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Decide the Phase 1 gate: how the plugin learns the exact position between two source frames. At constant speed it needs only
-the speed. Candidates: work it out from the clip's range, the media's frame count and `SrcFrame`; or a Speed % control that the
-user sets to match the clip, checked against `SrcFrame`. Ramps need a separate answer, or wait for Phase 4. Update ARCHITECTURE.md and
-DECISIONS.md. Cases 7 and 8 (Color page, slow renders) are open; slow renders matter before RIFE is connected. Do not
-integrate RIFE before the gate.
+Phase 2, step 1 (DEVELOPMENT_PLAN.md): case 8 in HOST_PROBE.md, a slow render with Probe Delay 1000 and then 3000 on a few frames, and
+make the slowed clip in `tests/mini_host.cpp` return consecutive source frames. Then build the worker.
+
+Case 7 (Color page) is open and does not block Phase 2.

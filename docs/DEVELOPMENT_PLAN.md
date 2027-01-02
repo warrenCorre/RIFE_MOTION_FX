@@ -33,16 +33,19 @@ Step 1b, probing (cases 1 to 6 measured 2027-01-02, cases 7 and 8 open; results 
 
 Test media is generated with FFmpeg and has a visible frame number on each frame.
 
-**Gate:** P3 to P5 decide between Mode 1 and Mode 2. Update ARCHITECTURE.md and DECISIONS.md before Phase 2.
+**Gate: decided 2027-01-02.** Mode 1 at constant speed, with the position calculated from the speed (D-013). Ramps move to Mode 2 in
+Phase 4. Still open: P7 (Color page), and P8 and P9 in part (cancellation, slow renders). P9 is the first task of Phase 2.
 
 ## Phase 2: RIFE integration
 
-1. Build the worker from upstream RIFE source and ncnn. Try current ncnn first, because it may not need the
+1. Probe a slow render (P9): Probe Delay 1000 and 3000 on a few frames. Make the fake host return consecutive source frames.
+2. Build the worker from upstream RIFE source and ncnn. Try current ncnn first, because it may not need the
    Vulkan SDK; otherwise ask the user before installing the SDK.
-2. Check the worker against the installed CLI on the same frames with rife-v4.6. Agree a PSNR threshold
+3. Check the worker against the installed CLI on the same frames with rife-v4.6. Agree a PSNR threshold
    after measuring how much the CLI varies between its own runs.
-3. Connect plugin and worker; flip, pad, crop; cancellation, time-out and restart.
-4. Implement Mode 1 (or the mode chosen at the gate) at constant speed.
+4. Connect plugin and worker; flip, pad, crop; cancellation, time-out and restart.
+5. Implement Mode 1 at constant speed with the Speed % control and the `SrcFrame` check.
+6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 
 **Done when** a real clip at 25% in Resolve matches the CLI result for the same frames, by measurement and by
 eye, and killing the worker mid-render does not crash Resolve.
@@ -56,7 +59,7 @@ model comparison. rife-v4.18 is the first candidate; downloading it needs approv
 
 ## Phase 4: retiming controls
 
-Ramp smoothness in Mode 1, Mode 2 controls, reverse playback, mixed frame rates, and guidance in the plugin
+Ramps through Mode 2 (probe distant fetches first), reverse playback, mixed frame rates, and guidance in the plugin
 when Retime Process is not set to Nearest.
 
 ## Phase 5: performance and quality
@@ -70,7 +73,7 @@ Inspector layout, messages, installer, user guide and third-party notices.
 
 ## Postponed
 
-Disk cache, 4K, HDR and log, test-time augmentation, baked media export (unless the gate requires it), and
+Disk cache, 4K, HDR and log, test-time augmentation, baked media export, and
 support for other OFX hosts.
 
 ## Testing approach

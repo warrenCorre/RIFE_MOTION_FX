@@ -13,8 +13,9 @@ Evidence labels are defined in RESEARCH.md.
 | 1080p costs about 0.56 s per generated frame | [Measured] | Cache or render; no real-time playback |
 | Models before v4 only generate the midpoint | [Measured] | Retiming uses v4 models only |
 | Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
-| Fetching other times returns consecutive source frames, not the slowed stream | [Measured] | Mode 1 must be revised at the Phase 1 gate |
-| `SrcFrame` is whole and covers only the frame being rendered | [Measured] | The position between two frames needs another source |
+| Fetching other times returns consecutive source frames, not the slowed stream | [Measured] | The position is calculated from the speed (D-013) |
+| `SrcFrame` is whole and covers only the frame being rendered | [Measured] | The user enters the speed; automatic only for some clips |
+| Resolve's speed ramps and curves cannot be followed | [Measured] | Original frames and a message; Mode 2 in Phase 4 |
 | Resolve does not offer the OFX Retimer context | [Measured] | Filter context only |
 | The compiler, CMake and Ninja are not on PATH | [Measured] | Run `vcvars64.bat` before building |
 
@@ -42,7 +43,11 @@ Evidence labels are defined in RESEARCH.md.
 9. Where can the exact position between two source frames come from? At constant speed it is `time * speed`, so the exact
    speed is needed. Inside a ramp there is no answer yet.
 
-Mode 1 as first designed does not work (question 1). Question 9 decides what replaces it.
+Questions 1 to 3 and 9 settled the Phase 1 gate (D-013). New questions from it:
+
+10. Can the plugin read the media's frame count, for automatic speed?
+11. How does media with a different frame rate from the timeline arrive?
+12. How far from the current frame can the plugin fetch? Measured up to 8 frames; ramps need more.
 
 ## Hardware
 

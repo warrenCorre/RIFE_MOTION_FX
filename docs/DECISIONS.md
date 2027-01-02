@@ -85,3 +85,27 @@ crashes and wrong pixels quickly, and can later simulate repeated frames. It doe
 Resolve's source frame number and current page arrive only as raw action arguments, and the kit's C++ wrapper drops
 them. The plugin factory returns its own entry point, which notes the arguments and calls the wrapper's. This needs no
 change to the kit, and Phase 2 can use it to read the source frame.
+
+## D-013: Phase 1 gate: Mode 1 at constant speed, with the position calculated
+
+2027-01-02. Accepted. Confirms D-001 and, through probe P10, D-003.
+
+**Chosen:** Mode 1, changed. The plugin no longer looks for runs of repeated frames. It calculates `position = time * speed`, takes
+the two source frames from the current and next fetch, and checks itself against `SrcFrame`. The speed comes from a Speed %
+control first; automatic speed follows once the media length can be read.
+
+**Why:** the probe showed that neighbouring fetches return consecutive source frames, so runs cannot be seen, while the rule
+above fitted every forward constant-speed frame measured, trimmed or not. Mode 1 keeps Resolve in charge of the clip's length.
+
+**Cost:** Resolve's ramps and curves, a main reason for D-001, cannot be followed. Ramps move to Mode 2 in Phase 4, with
+keyframes in the plugin. The user enters the speed twice, and must update Speed % after changing the clip's speed.
+
+**Alternatives:**
+
+- Mode 2 first: covers ramps, but needs fetches far from the current frame, which are not measured, and more controls.
+- Remembering `SrcFrame` from earlier renders to rebuild a ramp: results would depend on render order, and Resolve could cache
+  the wrong ones.
+- Estimating the speed from `SrcFrame` alone: imprecise near the start of the media.
+
+**Affected:** `timing` gets simpler. Nothing already built changes, except that the slowed clip in `tests/mini_host.cpp` still imitates
+the old assumption and must return consecutive source frames before Phase 2 relies on it.
