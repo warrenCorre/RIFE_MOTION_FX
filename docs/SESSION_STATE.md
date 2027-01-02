@@ -57,8 +57,8 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - **The user still sees dead frames.** The clip holds most drawings for 2 or 3 frames: 23 of the 53 source steps used have no movement.
   At 25% a drawing held for 3 frames stands nearly still for 8 output frames and then moves during 4. Smoothing this is the Phase 3 task.
 - The media is 23.976 fps on a 24 fps timeline. See TECHNICAL_LIMITATIONS.md.
-- Speed % was first set to 25 on a clip that was not slowed: 167 renders showed originals, as intended. Whether Resolve showed the message
-  is not known.
+- Speed % was first set to 25 on a clip that was not slowed: 167 renders showed originals, as intended, and Resolve showed the
+  plugin's message (seen by the user; exact look not recorded).
 
 2027-01-02, plugin 0.4 in the mini host with real RIFE: a 3-frame clip slowed to 25% matches the installed CLI on all 12 frames, at 1080p and
 1000x562. Originals and the end of the clip are exact, RIFE frames agree to 60.9 dB or better. About 0.72 s per new 1080p frame.
@@ -119,6 +119,6 @@ Ask the user to choose the order. Recommended: Phase 3's smoothing of held drawi
 - Phase 3: find the real drawings around the current frame by comparing fetched neighbours (measured up to 8 frames away), and place the
   output frame between those two instead of between two source frames. Optional control, off by default. Grain and compression noise make
   held frames differ slightly, so equality is not enough. Cuts must not be interpolated.
-- Phase 2, still open: end `rife_worker.exe` during a render in Resolve; see how Resolve shows a message; step 6, automatic speed.
+- Phase 2, still open: end `rife_worker.exe` during a render in Resolve; step 6, automatic speed.
 
 The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

@@ -179,7 +179,8 @@ clip, an earlier effect or the preview size therefore cannot bring back a wrong 
 ## Failure behaviour
 
 - Any failure outputs the original frame. Each different problem is reported once per session through the OFX message suite, and every
-  time in the log. How Resolve shows such a message during a render is not known. [Unverified]
+  time in the log. Resolve shows it to the user while editing. [Measured: seen by the user] During an export it has not been
+  tried. [Unverified]
 - GPU errors and damaged model files, which upstream ignores, are reported (D-016). The worker also checks that the engine changed the
   result picture at all.
 - A "Show Problems" switch marks held, cut or failed frames so they can be inspected.
