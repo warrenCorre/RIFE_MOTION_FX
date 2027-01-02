@@ -3,9 +3,8 @@
 A personal DaVinci Resolve effect that aims to make slow motion smooth using RIFE AI frame interpolation, running
 entirely on the local machine.
 
-**Status: in development. Version 0.4 fills in the frames of a clip at a constant speed with RIFE, and matches the rife-ncnn-vulkan tool
-in a small fake host. It has not been tried in DaVinci Resolve yet.
-The earlier test version 0.2 loads, works and renders in Resolve 21 Free.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+**Status: in development. Version 0.4 fills in the frames of a clip at a constant speed with RIFE. In DaVinci Resolve 21 Free it matched the
+rife-ncnn-vulkan tool on a real clip at 25%. Anime drawings held for several frames still look frozen; smoothing them is planned.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 

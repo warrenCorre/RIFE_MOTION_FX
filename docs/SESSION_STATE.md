@@ -4,11 +4,11 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, step 5 coded and tested outside Resolve; next is its check in Resolve |
+| Stage | Phase 2, steps 1 to 5 work in Resolve; open: ending the worker during a render, and step 6 |
 | Source code | plugin 0.4: RIFE slow motion at one constant speed (Mode 1) |
 | Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
-| Working features | in Resolve: loading and rendering (0.1, 0.2). Outside Resolve only: RIFE slow motion (0.4) |
-| Installed version | 0.4 with rife-v4.6, installed 2027-01-02; not yet tried in Resolve |
+| Working features | in Resolve 21 Free: RIFE slow motion at 25%, rendered by the user and measured |
+| Installed version | 0.4 with rife-v4.6, installed 2027-01-02 |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -48,6 +48,17 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.4 in Resolve 21 Free, a real anime clip at 25%, rendered by the user to H.264: [Measured]
+
+- 213 of 213 frames right: 159 RIFE frames, 54 originals, no failure. Median 0.67 s per new frame, 0.86 s at most, next to Resolve.
+- On a 48-frame fast part, RIFE frames agree with the installed CLI to 45.5 to 47.7 dB and originals with the source to 46.2 to 48.2 dB. So
+  what is left is the H.264 compression.
+- **The user still sees dead frames.** The clip holds most drawings for 2 or 3 frames: 23 of the 53 source steps used have no movement.
+  At 25% a drawing held for 3 frames stands nearly still for 8 output frames and then moves during 4. Smoothing this is the Phase 3 task.
+- The media is 23.976 fps on a 24 fps timeline. See TECHNICAL_LIMITATIONS.md.
+- Speed % was first set to 25 on a clip that was not slowed: 167 renders showed originals, as intended. Whether Resolve showed the message
+  is not known.
 
 2027-01-02, plugin 0.4 in the mini host with real RIFE: a 3-frame clip slowed to 25% matches the installed CLI on all 12 frames, at 1080p and
 1000x562. Originals and the end of the clip are exact, RIFE frames agree to 60.9 dB or better. About 0.72 s per new 1080p frame.
@@ -103,16 +114,11 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The check of step 5 in Resolve:
+Ask the user to choose the order. Recommended: Phase 3's smoothing of held drawings first, because it is what the user misses.
 
-1. Done 2027-01-02: installed, model folder set.
-2. The user slows a real 1080p clip of a few seconds to 25% with Change Clip Speed, Retime Process Nearest, applies the effect, sets
-   Speed % to 25 and renders it. Ask for lossless or high-quality output, and for the source clip.
-3. From the log: every frame `generated`, `original`, `cached` or `same`; time per frame next to Resolve.
-4. Compare the render with the CLI on the same source frames, by measurement and by eye.
-5. Enter a wrong speed once: how does Resolve show the message, and does it block anything? A message appears once per session for each
-   problem. If Resolve hides it, use a mark in the picture instead.
-6. End `rife_worker.exe` during a render: Resolve must go on.
+- Phase 3: find the real drawings around the current frame by comparing fetched neighbours (measured up to 8 frames away), and place the
+  output frame between those two instead of between two source frames. Optional control, off by default. Grain and compression noise make
+  held frames differ slightly, so equality is not enough. Cuts must not be interpolated.
+- Phase 2, still open: end `rife_worker.exe` during a render in Resolve; see how Resolve shows a message; step 6, automatic speed.
 
-Then step 6, automatic speed. The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block
-Phase 2.
+The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

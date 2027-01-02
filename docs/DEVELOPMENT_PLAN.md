@@ -45,7 +45,8 @@ Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
    Real footage still has to be compared.
 4. Done 2027-01-02 outside Resolve: the worker process, connected to the plugin, with flip, cancellation, time-out and restart (D-016).
 5. Code done 2027-01-02, outside Resolve: Mode 1 at constant speed with the Speed % and Clip Frame Rate controls, the `SrcFrame` check
-   and a small result cache. A 25% clip matches the CLI on all 12 frames in the mini host. **Next: the check in Resolve.**
+   and a small result cache. A 25% clip matches the CLI on all 12 frames in the mini host. Checked in Resolve the same day with a real anime clip at 25%: no failed
+   frame, and equal to the CLI within the compression of the render. Still open: ending the worker during a render.
 6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 
 **Done when** a real clip at 25% in Resolve matches the CLI result for the same frames, by measurement and by
