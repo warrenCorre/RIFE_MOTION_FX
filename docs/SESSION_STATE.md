@@ -4,11 +4,11 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Moved from DaVinci Resolve to After Effects (D-020). Phase 1: the probe effect is built, but has not run in After Effects |
+| Stage | Moved from DaVinci Resolve to After Effects (D-020). Phase 1: the probe effect is built and installed, but has not run in After Effects |
 | Source code | engine, worker, client, conversion, cache, held drawings, and a probe effect; **no After Effects plugin with RIFE yet** |
 | Build status | Release and Debug build cleanly; 9 of 9 tests pass in both |
 | Working features | none in After Effects |
-| Installed version | none; the old Resolve plugin is removed |
+| Installed version | probe 0.1, copied to After Effects' plug-in folder on 2027-01-02, not yet loaded by After Effects; the old Resolve plugin is removed |
 | Known bugs | RIFE smears the largest drawing changes |
 | Current commit | run `git log -1` |
 
@@ -48,11 +48,11 @@ Earlier on 2027-01-02, in the Resolve version, for the parts that were kept: [Me
 
 ## Waiting on the user
 
-1. After Effects closed, and the approval to install the probe
+1. After Effects opened, for the probe test
 2. Later: a few short anime clips (a cut, fast action, a pan behind a held character)
 
 ## Exact next task
 
-1. Install the probe with `scripts\install.ps1`.
+1. With After Effects open, check that it loads the probe.
 2. Run the steps and the exit test in AFTER_EFFECTS.md, then the other cases in DEVELOPMENT_PLAN.md, phase 1.
 3. If After Effects does not load the probe, suspect the interface version of SDK 26.5 first. Stop if After Effects does not keep every composition frame.
