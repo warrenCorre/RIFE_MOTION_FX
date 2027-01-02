@@ -1,6 +1,8 @@
 #include "plugin/rife.h"
 
+#include "client/worker_client.h"
 #include "core/frames.h"
+#include "core/result_cache.h"
 #include "plugin/paths.h"
 
 #include <windows.h>
@@ -9,10 +11,11 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
-#include <vector>
 
 namespace rmfx {
 namespace {
+
+constexpr size_t kCacheBytes = 64 * 1024 * 1024;  // about ten 1080p frames
 
 // The client is replaced when the model folder changes. Never destroyed at process exit, when it is not safe to wait;
 // Windows ends the worker then.
@@ -20,6 +23,7 @@ struct Shared {
     std::mutex mutex;
     std::wstring modelFolder;
     std::shared_ptr<WorkerClient> client;
+    ResultCache cache{kCacheBytes};
 };
 Shared& shared() {
     static Shared* const instance = new Shared;
@@ -40,9 +44,7 @@ std::wstring readModelFolder() {
     return wide;
 }
 
-std::shared_ptr<WorkerClient> currentClient() {
-    const std::wstring folder = readModelFolder();
-    if (folder.empty()) return nullptr;
+std::shared_ptr<WorkerClient> clientFor(const std::wstring& folder) {
     Shared& s = shared();
     const std::lock_guard<std::mutex> lock(s.mutex);
     if (!s.client || s.modelFolder != folder) {
@@ -55,32 +57,57 @@ std::shared_ptr<WorkerClient> currentClient() {
     return s.client;
 }
 
+std::shared_ptr<const Picture> findInCache(const ResultKey& key) {
+    const std::lock_guard<std::mutex> lock(shared().mutex);
+    return shared().cache.find(key);
+}
+void addToCache(const ResultKey& key, std::shared_ptr<const Picture> picture) {
+    const std::lock_guard<std::mutex> lock(shared().mutex);
+    shared().cache.add(key, std::move(picture));
+}
+
+InterpolationResult failed(const char* error) { return {Outcome::failed, error}; }
+
 bool sameBounds(const Rect& a, const Rect& b) { return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2; }
 
 }  // namespace
 
-WorkerResult interpolateImages(const ConstImage& before, const ConstImage& after, float timestep, const MutableImage& dst,
-                               const Rect& window, const std::function<bool()>& cancelled) {
-    if (!sameBounds(before.bounds, after.bounds)) return {WorkerStatus::failed, "the two source frames differ in size"};
+InterpolationResult interpolateImages(const ConstImage& before, const ConstImage& after, float timestep,
+                                      const MutableImage& dst, const Rect& window, const std::function<bool()>& cancelled) {
+    if (!sameBounds(before.bounds, after.bounds)) return failed("the two source frames differ in size");
     const int width = before.bounds.x2 - before.bounds.x1, height = before.bounds.y2 - before.bounds.y1;
-    if (width < 1 || height < 1) return {WorkerStatus::failed, "the source frame is empty"};
-    const std::shared_ptr<WorkerClient> client = currentClient();
-    if (!client) return {WorkerStatus::failed, "no RIFE model folder is set; run scripts\\set_model.ps1"};
-
+    if (width < 1 || height < 1) return failed("the source frame is empty");
     const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height) * 3;
-    std::vector<unsigned char> frame0(size), frame1(size), result(size);
+    Picture frame0(size), frame1(size);
     toBgr8(before, frame0.data());
     toBgr8(after, frame1.data());
-    const WorkerResult outcome =
-        client->interpolate({frame0.data(), frame1.data(), width, height, timestep}, result.data(), cancelled);
-    if (outcome.status == WorkerStatus::ok) fromBgr8(result.data(), before, after, timestep, dst, window);
-    return outcome;
+    if (frame0 == frame1) {  // the end of the media, or a held drawing
+        copyPixels(before, dst, window);
+        return {Outcome::same, {}};
+    }
+
+    const std::wstring model = readModelFolder();
+    if (model.empty()) return failed("no RIFE model folder is set; run scripts\\set_model.ps1");
+    const ResultKey key = makeResultKey(frame0, frame1, width, height, timestep, model);
+    if (const auto known = findInCache(key)) {
+        fromBgr8(known->data(), before, after, timestep, dst, window);
+        return {Outcome::cached, {}};
+    }
+    const auto result = std::make_shared<Picture>(size);
+    const WorkerResult answer = clientFor(model)->interpolate({frame0.data(), frame1.data(), width, height, timestep},
+                                                              result->data(), cancelled);
+    if (answer.status == WorkerStatus::cancelled) return {Outcome::cancelled, {}};
+    if (answer.status == WorkerStatus::failed) return {Outcome::failed, answer.error};
+    fromBgr8(result->data(), before, after, timestep, dst, window);
+    addToCache(key, result);
+    return {Outcome::generated, {}};
 }
 
 void stopWorker() {
     Shared& s = shared();
     const std::lock_guard<std::mutex> lock(s.mutex);
     s.client.reset();
+    s.cache = ResultCache(kCacheBytes);
 }
 
 }  // namespace rmfx

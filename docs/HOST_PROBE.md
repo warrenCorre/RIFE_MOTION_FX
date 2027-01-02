@@ -1,9 +1,9 @@
 # Host probe (Phase 1, step 1b)
 
 The probe records what Resolve gives the plugin. Status: **cases 1 to 6, 8 and 9 measured with plugin 0.2 in Resolve on 2027-01-02;
-case 7 not run yet.** Plugin 0.3 keeps the log and Probe Reach, now 0 by default: set it to 8 for case 7. Test Brightness, Probe Delay
-and the helper process existed in 0.2 only; a RIFE Test Position control and the real worker replaced them. `core/frame_code` and
-`tools/read_codes` stay useful for checking renders.
+case 7 not run yet.** Plugin 0.4 keeps the log and Probe Reach, now 0 by default: set it to 8 for case 7. Test Brightness, Probe Delay
+and the helper process existed in 0.2 only; Speed %, Clip Frame Rate and the real worker replaced them. `core/frame_code` and `tools/read_codes` stay useful for
+checking renders.
 
 ## Controls of plugin 0.2
 
@@ -35,9 +35,10 @@ images received at the current time and at neighbouring times, as `frame/signatu
 - `id`: hash of the host's own image identifier
 - `no_image` or `error` when Resolve returns nothing
 
-`active` counts renders running at the same time; `aborted` and, in 0.2, `delay_done_ms` show cancellation. From 0.3, `rife` is `ok`,
-`failed` (with `error`) or `no` (not asked for, or cancelled), `position` is the position between the two frames, and `rife_ms` is the
-time until the picture was ready.
+`active` counts renders running at the same time; `aborted` and, in 0.2, `delay_done_ms` show cancellation. From 0.4, `shown` says
+which picture was output: `original`, `next` (the next original), `same` (both originals are equal), `generated`, `cached`, `cancelled` or
+`failed` (with `error`). `step` is the number of source frames per timeline frame, `timestep` the position between the two originals, and
+`shown_ms` the time until the picture was ready.
 
 ## Test procedure
 

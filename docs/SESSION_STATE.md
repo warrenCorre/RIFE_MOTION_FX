@@ -4,11 +4,11 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, steps 1 to 4 done outside Resolve; next is step 5, Mode 1 |
-| Source code | plugin 0.3: RIFE through a worker process, at a test position set by hand |
-| Build status | Release and Debug build cleanly; 4 of 4 tests pass in both |
-| Working features | in Resolve: loading and rendering (0.1, 0.2). Outside Resolve only: RIFE frames through the plugin (0.3) |
-| Installed version | 0.2, the probe; 0.3 has not been installed or tried in Resolve |
+| Stage | Phase 2, step 5 coded and tested outside Resolve; next is its check in Resolve |
+| Source code | plugin 0.4: RIFE slow motion at one constant speed (Mode 1) |
+| Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
+| Working features | in Resolve: loading and rendering (0.1, 0.2). Outside Resolve only: RIFE slow motion (0.4) |
+| Installed version | 0.2, the probe; 0.4 has not been installed or tried in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -30,13 +30,14 @@ Last updated: 2027-01-02
 - Step 1b cases 8 and 9 (3 s per frame, 30 fps media) rendered by the user and analysed (D-014)
 - RIFE engine (`src/worker/engine.*`) built with current ncnn without the Vulkan SDK (D-015)
 - `tools/rife_frames.cpp` and `tools/compare_rife.py`: our engine matches the installed CLI
-- Worker process, client, picture conversion and their tests; connected to the plugin through RIFE Test Position (D-016)
+- Worker process, client, picture conversion and their tests; connected to the plugin (D-016)
+- Mode 1: position from Speed % and Clip Frame Rate, `SrcFrame` check, result cache (D-017)
 
 ## Current architecture
 
-Built: the plugin (`src/plugin`) converts two neighbouring source frames (`src/core`) and sends them through a client (`src/client`) to a
-worker process (`src/worker`) that runs RIFE. Designed, not built: Resolve's Change Clip Speed sets the length, and the plugin calculates
-each frame's position from a Speed % control. See ARCHITECTURE.md.
+Resolve's Change Clip Speed sets the length. The plugin (`src/plugin`) calculates each frame's position from Speed % (`src/core/timing.*`),
+converts the two source frames around it (`src/core/frames.*`) and sends them through a client (`src/client`) to a worker process
+(`src/worker`) that runs RIFE. See ARCHITECTURE.md.
 
 ## Dependencies
 
@@ -47,6 +48,12 @@ each frame's position from a Speed % control. See ARCHITECTURE.md.
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.4 in the mini host with real RIFE: a 3-frame clip slowed to 25% matches the installed CLI on all 12 frames, at 1080p and
+1000x562. Originals and the end of the clip are exact, RIFE frames agree to 60.9 dB or better. About 0.72 s per new 1080p frame.
+
+2027-01-02, the position rule run on 3,345 real renders in the 0.2 probe log: every frame passes at 100%, 51%, 25%, trimmed 25% and 30 fps
+media at 50%. A ramp fails on 476 of 493 renders and a reversed clip on all 250, as intended. 6 more planted bugs are all caught.
 
 2027-01-02, plugin 0.3 in the mini host with real RIFE, rife-v4.6, 1080p and 1000x562: the plugin gives exactly the bytes of the engine, and
 12 frames agree with the installed CLI to 60.9 dB or better. About 0.82 s per 1080p frame through the plugin, against 0.77 s for the engine
@@ -96,13 +103,16 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-Phase 2 step 5, Mode 1 at constant speed:
+The check of step 5 in Resolve:
 
-1. `timing`: pure, unit-tested functions for the position, the timestep and the `SrcFrame` check, with the media frame rate (D-013, D-014).
-2. Replace RIFE Test Position with Speed % and Clip frame rate. Output the original at timestep 0, at the end of the media, and when the
-   check fails, with a message that the speed does not match.
-3. A small result cache with a byte budget: Resolve asks for the same frame up to four times in a row.
-4. Install in Resolve (Resolve closed, administrator approval), run `set_model.ps1`, and check a real clip at 25%. Also see there: how a message
-   appears during a render, whether the worker is as fast next to Resolve, and that killing the worker does no harm.
+1. With Resolve closed: `scripts\install.ps1` (administrator approval), then `scripts\set_model.ps1 <rife-v4.6 folder>`.
+2. The user slows a real 1080p clip of a few seconds to 25% with Change Clip Speed, Retime Process Nearest, applies the effect, sets
+   Speed % to 25 and renders it. Ask for lossless or high-quality output, and for the source clip.
+3. From the log: every frame `generated`, `original`, `cached` or `same`; time per frame next to Resolve.
+4. Compare the render with the CLI on the same source frames, by measurement and by eye.
+5. Enter a wrong speed once: how does Resolve show the message, and does it block anything? A message appears once per session for each
+   problem. If Resolve hides it, use a mark in the picture instead.
+6. End `rife_worker.exe` during a render: Resolve must go on.
 
-The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.
+Then step 6, automatic speed. The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block
+Phase 2.

@@ -28,6 +28,9 @@ private:
     std::ostringstream text_;
 };
 
+// The first value of a whole-number property. False when the host does not supply it.
+bool readInt(OfxPropertySetHandle props, const char* name, int& value);
+
 // Property values as text, comma separated; "none" when the host does not supply the property.
 std::string intProp(OfxPropertySetHandle props, const char* name);
 std::string doubleProp(OfxPropertySetHandle props, const char* name);

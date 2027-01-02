@@ -3,19 +3,20 @@
 A personal DaVinci Resolve effect that aims to make slow motion smooth using RIFE AI frame interpolation, running
 entirely on the local machine.
 
-**Status: in development. Version 0.3 makes RIFE frames that match the rife-ncnn-vulkan tool, through a separate worker process, but only
-at a test position set by hand: it does not follow a clip's speed yet. It has been tested in a small fake host, not in DaVinci Resolve.
+**Status: in development. Version 0.4 fills in the frames of a clip at a constant speed with RIFE, and matches the rife-ncnn-vulkan tool
+in a small fake host. It has not been tried in DaVinci Resolve yet.
 The earlier test version 0.2 loads, works and renders in Resolve 21 Free.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 
 1. Slow a clip with Resolve's Change Clip Speed, at one constant speed.
 2. Set its Retime Process to Nearest.
-3. Drag RIFE Motion FX onto the clip and enter the same speed.
+3. Drag RIFE Motion FX onto the clip and enter the same speed in Speed %. If the clip was recorded at another frame rate than the
+   timeline, also set Clip Frame Rate.
 4. Let Resolve cache it, or render.
 
-This is the design chosen after measuring how Resolve delivers frames; it is not built yet. Speed ramps are planned for a
-later phase, with keyframes inside the plugin.
+Resolve does not tell the plugin the clip's speed, which is why it is entered twice. If the two do not match, the plugin shows Resolve's
+own frames and says so. Speed ramps and reverse do the same for now; ramps are planned, with keyframes inside the plugin.
 
 ## Target
 

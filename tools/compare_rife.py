@@ -1,9 +1,9 @@
-"""Checks our RIFE engine, alone and through the built plugin and its worker process, against the installed
-rife-ncnn-vulkan on moving test frames. Needs Python, numpy, FFmpeg and a Release build. Resolve is not involved.
+"""Slows a short synthetic clip to 25% with the built plugin, in the mini host, and compares every frame with the installed
+rife-ncnn-vulkan. Needs Python, numpy, FFmpeg and a Release build. Resolve is not involved.
 
 python tools/compare_rife.py <folder with rife-ncnn-vulkan.exe and rife-v4.6>
 
-Passes when every frame agrees to at least 55 dB and the plugin gives the same bytes as the engine. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
+Passes when every frame agrees to at least 55 dB and the plugin passes on the exact bytes of originals and engine. Measured 2027-01-02: 60 to 66 dB; the CLI repeats itself exactly.
 """
 import os
 import subprocess
@@ -14,6 +14,7 @@ import numpy as np
 
 LIMIT_DB = 55
 STEPS = ("0.25", "0.5", "0.75")
+KINDS = ["original", "generated", "generated", "generated", "same"]
 root = Path(__file__).resolve().parent.parent
 work = root / "build" / "compare"
 
@@ -50,13 +51,18 @@ def ffmpeg(*args, data=None):
     return subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
+def decibels(ours, reference):
+    error = np.abs(ours.astype(int) - reference)
+    return 10 * np.log10(65025 / max((error**2).mean(), 1e-9)), error.max()
+
+
 def main():
     cli = Path(sys.argv[1])
     release = root / "build/Release"
     data = work / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / "model_folder.txt").write_text(str(cli / "rife-v4.6"), encoding="utf-8")
-    worst, same = np.inf, True
+    passed, worst = True, np.inf
     for w, h, pan, move in ((1920, 1080, 12, 40), (1000, 562, 5, 18)):
         name = f"{w}x{h}"
         source, output = work / f"{name}_in", work / f"{name}_cli"
@@ -70,24 +76,26 @@ def main():
         subprocess.run([cli / "rife-ncnn-vulkan.exe", "-m", cli / "rife-v4.6", "-i", source, "-o", output, "-n", "12",
                         "-j", "1:1:1"], check=True, capture_output=True)
         subprocess.run([release / "rife_frames.exe", cli / "rife-v4.6", str(w), str(h), work / f"{name}.bgr",
-                        work / f"{name}_ours.bgr", *STEPS], check=True, capture_output=True)
+                        work / f"{name}_engine.bgr", *STEPS], check=True, capture_output=True)
         plugin = subprocess.run([release / "mini_host.exe", release / "RIFEMotionFX.ofx.bundle/Contents/Win64/RIFEMotionFX.ofx",
-                                 str(w), str(h), work / f"{name}.bgr", work / f"{name}_plugin.bgr", *STEPS],
+                                 str(w), str(h), work / f"{name}.bgr", work / f"{name}_plugin.bgr", "25"],
                                 env={**os.environ, "RMFX_DATA_DIR": str(data)}, capture_output=True, text=True)
-        times = [line.split("=")[-1] for line in plugin.stdout.splitlines() if line.startswith("position=")]
-        equal = plugin.returncode == 0 and (work / f"{name}_ours.bgr").read_bytes() == (work / f"{name}_plugin.bgr").read_bytes()
-        same &= equal
-        print(f"{name} plugin and engine {'agree exactly' if equal else 'DIFFER'}; ms per frame, first with model load:", *times)
-        if not equal:
-            print(plugin.stdout)
-        ours = np.fromfile(work / f"{name}_ours.bgr", np.uint8).reshape(6, -1).astype(int)
-        for i, number in enumerate((2, 3, 4, 6, 7, 8)):
-            reference = np.frombuffer(ffmpeg("-i", output / f"{number:08}.png", *raw, "-"), np.uint8).astype(int)
-            error = np.abs(ours[i] - reference)
-            db = 10 * np.log10(65025 / max((error**2).mean(), 1e-9))
+        shown = [line.split() for line in plugin.stdout.splitlines() if line.split()[0] in KINDS]
+        if plugin.returncode or [kind for kind, _ in shown] != KINDS[:4] * 2 + KINDS[:1] + ["same"] * 3:
+            print(f"{name} FAILED\n{plugin.stdout}")
+            return 1
+        ours = np.fromfile(work / f"{name}_plugin.bgr", np.uint8).reshape(12, -1)
+        engine = np.fromfile(work / f"{name}_engine.bgr", np.uint8).reshape(6, -1)
+        exact = all((ours[i * 4] == frames[i].ravel()).all() for i in range(3))
+        exact &= bool((ours[[1, 2, 3, 5, 6, 7]] == engine).all())
+        passed &= exact
+        print(f"{name}: originals and engine frames {'exact' if exact else 'DIFFER'}; ms:", *(ms for _, ms in shown))
+        for i in range(12):
+            reference = np.frombuffer(ffmpeg("-i", output / f"{i + 1:08}.png", *raw, "-"), np.uint8)
+            db, largest = decibels(ours[i], reference)
             worst = min(worst, db)
-            print(f"{name} pair {i // 3 + 1} timestep {STEPS[i % 3]}: {db:.2f} dB, largest difference {error.max()}")
-    passed = bool(worst >= LIMIT_DB and same)
+            print(f"{name} frame {i} at {i / 4:.2f}, {shown[i][0]}: {db:.2f} dB, largest difference {largest}")
+    passed &= bool(worst >= LIMIT_DB)
     print(f"worst {worst:.2f} dB, limit {LIMIT_DB} dB:", "PASS" if passed else "FAIL")
     return 0 if passed else 1
 

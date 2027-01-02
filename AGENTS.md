@@ -62,7 +62,7 @@ any change to the engine, worker, client, picture conversion, ncnn or model.
 
 The installed plugin finds the model through `scripts\set_model.ps1 <model folder>`, once per computer.
 
-Tests: `frames` and `frame_code` check the pixel code; `worker_client` stages worker failures with a fake worker;
+Tests: `frames` and `frame_code` check the pixel code; `timing` and `result_cache` check Mode 1's position and the cache; `worker_client` stages worker failures with a fake worker;
 `plugin_in_mini_host` loads the built plugin in a small fake host, also with the fake worker. The fake host
 proves nothing about Resolve's own behaviour. Always check changes in Resolve too.
 

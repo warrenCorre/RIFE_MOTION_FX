@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RIFEMotionFX VERSION 0.3.0 LANGUAGES CXX)
+project(RIFEMotionFX VERSION 0.4.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Only 64-bit Windows is supported.")
@@ -41,7 +41,8 @@ target_compile_definitions(ofx_support PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVA
 target_compile_options(ofx_support PRIVATE /W0 /EHsc)
 
 # Logic without OFX types, so it can be unit tested.
-add_library(rmfx_core STATIC src/core/frame_code.cpp src/core/frames.cpp)
+add_library(rmfx_core STATIC
+  src/core/frame_code.cpp src/core/frames.cpp src/core/result_cache.cpp src/core/timing.cpp)
 target_include_directories(rmfx_core PUBLIC src)
 target_compile_options(rmfx_core PRIVATE /W4 /WX /permissive- /EHsc)
 
@@ -136,14 +137,12 @@ else()
 endif()
 
 enable_testing()
-add_executable(test_frames tests/test_frames.cpp)
-add_executable(test_frame_code tests/test_frame_code.cpp)
-foreach(TARGET test_frames test_frame_code)
-  target_link_libraries(${TARGET} PRIVATE rmfx_core)
-  target_compile_options(${TARGET} PRIVATE /W4 /WX /permissive- /EHsc)
+foreach(TEST frames frame_code result_cache timing)
+  add_executable(test_${TEST} tests/test_${TEST}.cpp)
+  target_link_libraries(test_${TEST} PRIVATE rmfx_core)
+  target_compile_options(test_${TEST} PRIVATE /W4 /WX /permissive- /EHsc)
+  add_test(NAME ${TEST} COMMAND test_${TEST})
 endforeach()
-add_test(NAME frames COMMAND test_frames)
-add_test(NAME frame_code COMMAND test_frame_code)
 
 # The worker without RIFE. Named like the real one, so that the plugin under test finds it.
 add_executable(fake_worker tests/fake_worker.cpp)
@@ -164,6 +163,6 @@ target_compile_definitions(mini_host PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_S
 target_compile_options(mini_host PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
 add_dependencies(mini_host RIFEMotionFX fake_worker)
 add_test(NAME plugin_in_mini_host COMMAND mini_host "${TEST_BUNDLE}/RIFEMotionFX.ofx")
-set_tests_properties(frames frame_code worker_client plugin_in_mini_host PROPERTIES TIMEOUT 60)
+set_tests_properties(frames frame_code result_cache timing worker_client plugin_in_mini_host PROPERTIES TIMEOUT 60)
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-data")
 set_tests_properties(plugin_in_mini_host PROPERTIES ENVIRONMENT "RMFX_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")

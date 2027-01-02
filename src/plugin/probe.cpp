@@ -129,6 +129,11 @@ Line::~Line() {
     }
 }
 
+bool readInt(OfxPropertySetHandle props, const char* name, int& value) {
+    const OfxPropertySuiteV1* suite = OFX::Private::gPropSuite;
+    return suite && props && suite->propGetInt(props, name, 0, &value) == kOfxStatOK;
+}
+
 std::string intProp(OfxPropertySetHandle props, const char* name) {
     return readProp(props, name, [&](const OfxPropertySuiteV1& suite, int i, std::ostringstream& text) {
         int value = 0;

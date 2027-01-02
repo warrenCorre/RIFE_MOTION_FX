@@ -1,8 +1,9 @@
-// RIFE Motion FX, Phase 2 step 4: RIFE runs, but only at a test position that the user sets by hand. Following the speed
-// of a slowed clip is the next step. Also records what Resolve gives the plugin (see probe.h).
+// RIFE Motion FX: fills in the frames of a clip that Resolve slows down at a constant speed (Mode 1 in
+// docs/ARCHITECTURE.md). Also records what Resolve gives the plugin (see probe.h).
 
 #include "core/frame_code.h"
 #include "core/frames.h"
+#include "core/timing.h"
 #include "plugin/probe.h"
 #include "plugin/rife.h"
 
@@ -28,10 +29,20 @@ constexpr char kIdentifier[] = "com.github.warrencorre.RIFEMotionFX";
 constexpr char kName[] = "RIFE Motion FX";
 constexpr char kGroup[] = "RIFE Motion FX";
 constexpr char kDescription[] =
-    "Development build. RIFE Test Position makes a RIFE frame between each frame and the next one. Following a clip's "
-    "speed is not included yet.";
-constexpr char kParamPosition[] = "testPosition";
+    "Makes slow motion smooth with RIFE. Slow the clip with Change Clip Speed, set Retime Process to Nearest, and enter the "
+    "same speed here. Works at one constant forward speed; ramps and reverse show Resolve's own frames.";
+constexpr char kParamSpeed[] = "speedPercent";
+constexpr char kParamClipRate[] = "clipFrameRate";
 constexpr char kParamReach[] = "probeReach";
+
+// The order is saved in projects: add new rates at the end only. 0 is the timeline's own rate.
+constexpr struct {
+    const char* label;
+    double fps;
+} kClipRates[] = {{"Same as timeline", 0.0}, {"23.976", 24000.0 / 1001}, {"24", 24.0},  {"25", 25.0},
+                  {"29.97", 30000.0 / 1001}, {"30", 30.0},               {"48", 48.0},  {"50", 50.0},
+                  {"59.94", 60000.0 / 1001}, {"60", 60.0},               {"100", 100.0}, {"119.88", 120000.0 / 1001},
+                  {"120", 120.0}};
 
 std::atomic<int> g_activeRenders{0};
 std::atomic<int> g_nextInstance{1};
@@ -69,7 +80,8 @@ public:
         : ImageEffect(handle),
           output_(fetchClip(kOfxImageEffectOutputClipName)),
           source_(fetchClip(kOfxImageEffectSimpleSourceClipName)),
-          position_(fetchDoubleParam(kParamPosition)),
+          speed_(fetchDoubleParam(kParamSpeed)),
+          clipRate_(fetchChoiceParam(kParamClipRate)),
           reach_(fetchIntParam(kParamReach)) {}
 
     void getFramesNeeded(const OFX::FramesNeededArguments& args, OFX::FramesNeededSetter& frames) override {
@@ -89,30 +101,79 @@ public:
             OFX::throwSuiteStatusException(kOfxStatErrUnsupported);
         }
         const rmfx::MutableImage out = {dst->getPixelData(), dst->getRowBytes(), toRect(dst->getBounds())};
-        const auto position = static_cast<float>(position_->getValueAtTime(args.time));
-        const rmfx::WorkerResult result = interpolate(args, *src, position, out);
-        // Anything but a RIFE frame means the original frame. After a cancel the host ignores the picture.
-        if (result.status != rmfx::WorkerStatus::ok) rmfx::copyPixels(view(*src), out, toRect(args.renderWindow));
-        record(args, *src, active.count, position, result, start);
+        const double step = sourceStep(args.time);
+        const Shown shown = show(args, *src, step, out);
+        // After a cancel the host ignores the picture.
+        if (shown.what == What::failed || shown.what == What::cancelled) {
+            rmfx::copyPixels(view(*src), out, toRect(args.renderWindow));
+        }
+        record(args, *src, active.count, step, shown, start);
         dst.reset();  // the host may act on the message before this returns
         src.reset();
-        if (result.status == rmfx::WorkerStatus::failed) report(result.error);
+        if (shown.what == What::failed) report(shown.error);
     }
 
 private:
-    // `cancelled` also stands for "nothing to do": at position 0 the original is the right picture.
-    rmfx::WorkerResult interpolate(const OFX::RenderArguments& args, const OFX::Image& src, float position,
-                                   const rmfx::MutableImage& out) {
-        if (!(position > 0.0f && position < 1.0f)) return {rmfx::WorkerStatus::cancelled, {}};
+    enum class What { original, next, same, generated, cached, cancelled, failed };
+    struct Shown {
+        What what;
+        double timestep;
+        std::string error;
+    };
+    static const char* name(What what) {
+        constexpr const char* kNames[] = {"original", "next", "same", "generated", "cached", "cancelled", "failed"};
+        return kNames[static_cast<int>(what)];
+    }
+
+    double sourceStep(double time) {
+        int choice = 0;
+        clipRate_->getValueAtTime(time, choice);
+        const double fps = choice >= 0 && choice < static_cast<int>(std::size(kClipRates)) ? kClipRates[choice].fps : 0.0;
+        return rmfx::sourceStep(speed_->getValueAtTime(time), fps, fps > 0.0 ? source_->getFrameRate() : 0.0);
+    }
+
+    // Decides which picture belongs here and writes it, except when it returns `failed` or `cancelled`.
+    Shown show(const OFX::RenderArguments& args, const OFX::Image& src, double step, const rmfx::MutableImage& out) {
+        const rmfx::Rect window = toRect(args.renderWindow);
+        const auto original = [&] {
+            rmfx::copyPixels(view(src), out, window);
+            return Shown{What::original, 0.0, {}};
+        };
+        // At normal speed every frame is an original. This is also how the effect arrives on a clip that is already slow,
+        // before the speed is entered, and that is no reason to complain.
+        if (step == 1.0) return original();
+        int sourceFrame = 0;
+        if (!probe::readInt(probe::currentInArgs(), kOfxImageEffectPropSrcFrame, sourceFrame)) {
+            return {What::failed, 0.0, "Resolve did not say which source frame it shows"};
+        }
+        const rmfx::Placement p = rmfx::placeFrame(args.time, step, sourceFrame);
+        if (p.place == rmfx::Place::onFrame) return original();
+        if (p.place == rmfx::Place::wrongSpeed) {
+            return {What::failed, 0.0,
+                    "Speed % does not match the clip. Enter the speed from Change Clip Speed, and the clip's own frame rate if it "
+                    "differs from the timeline. Ramps and reverse do not work yet"};
+        }
         try {
             const std::unique_ptr<OFX::Image> next(source_->fetchImage(args.time + 1));
             if (!next || !next->getPixelData() || !isFloatRgba(*next)) {
-                return {rmfx::WorkerStatus::failed, "the next source frame is not available"};
+                return {What::failed, p.timestep, "the next source frame is not available"};
             }
-            return rmfx::interpolateImages(view(src), view(*next), position, out, toRect(args.renderWindow),
-                                           [this] { return abort(); });
+            if (p.place == rmfx::Place::onNextFrame) {
+                rmfx::copyPixels(view(*next), out, window);
+                return {What::next, 0.0, {}};
+            }
+            const rmfx::InterpolationResult result = rmfx::interpolateImages(
+                view(src), view(*next), static_cast<float>(p.timestep), out, window, [this] { return abort(); });
+            switch (result.outcome) {
+                case rmfx::Outcome::generated: return {What::generated, p.timestep, {}};
+                case rmfx::Outcome::cached: return {What::cached, p.timestep, {}};
+                case rmfx::Outcome::same: return {What::same, p.timestep, {}};
+                case rmfx::Outcome::cancelled: return {What::cancelled, p.timestep, {}};
+                case rmfx::Outcome::failed: break;
+            }
+            return {What::failed, p.timestep, result.error};
         } catch (...) {
-            return {rmfx::WorkerStatus::failed, "not enough memory, or the next source frame could not be read"};
+            return {What::failed, p.timestep, "not enough memory, or the next source frame could not be read"};
         }
     }
 
@@ -131,8 +192,8 @@ private:
         }
     }
 
-    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, float position,
-                const rmfx::WorkerResult& result, double start) {
+    void record(const OFX::RenderArguments& args, const OFX::Image& src, int activeRenders, double step,
+                const Shown& shown, double start) {
         const OfxPropertySetHandle in = probe::currentInArgs();
         const OfxPropertySetHandle clip = source_->getPropertySet().propSetHandle();
         const OfxRectI b = src.getBounds();
@@ -153,10 +214,11 @@ private:
             .add("fps", probe::doubleProp(clip, kOfxImageEffectPropFrameRate))
             .add("unmapped_fps", probe::doubleProp(clip, kOfxImageEffectPropUnmappedFrameRate))
             .add("here", describeImage(src))
-            .add("position", position)
-            .add("rife", result.status == rmfx::WorkerStatus::ok ? "ok" : result.status == rmfx::WorkerStatus::failed ? "failed" : "no")
-            .add("rife_ms", probe::milliseconds() - start);
-        if (!result.error.empty()) line.add("error", '"' + result.error + '"');
+            .add("step", step)
+            .add("timestep", shown.timestep)
+            .add("shown", name(shown.what))
+            .add("shown_ms", probe::milliseconds() - start);
+        if (!shown.error.empty()) line.add("error", '"' + shown.error + '"');
 
         const double fetchStart = probe::milliseconds();
         const int reach = reach_->getValueAtTime(args.time);
@@ -181,7 +243,8 @@ private:
     // Owned by the support library.
     OFX::Clip* output_;
     OFX::Clip* source_;
-    OFX::DoubleParam* position_;
+    OFX::DoubleParam* speed_;
+    OFX::ChoiceParam* clipRate_;
     OFX::IntParam* reach_;
     const int instance_ = g_nextInstance++;
 };
@@ -229,16 +292,27 @@ public:
         dst->setSupportsTiles(false);
 
         OFX::PageParamDescriptor* page = desc.definePageParam("Controls");
-        OFX::DoubleParamDescriptor* position = desc.defineDoubleParam(kParamPosition);
-        position->setLabels("RIFE Test Position", "RIFE Test Position", "RIFE Test Position");
-        position->setScriptName(kParamPosition);
-        position->setHint("Temporary test control. 0 shows the original frame. 0.5 shows a RIFE frame halfway to the next one.");
-        position->setDefault(0.0);
-        position->setRange(0.0, 0.99);
-        position->setDisplayRange(0.0, 0.99);
-        position->setIncrement(0.05);
-        position->setDoubleType(OFX::eDoubleTypeScale);
-        page->addChild(*position);
+        OFX::DoubleParamDescriptor* speed = desc.defineDoubleParam(kParamSpeed);
+        speed->setLabels("Speed %", "Speed %", "Speed %");
+        speed->setScriptName(kParamSpeed);
+        speed->setHint("The speed entered in Change Clip Speed. Change both together. 100 leaves the picture unchanged.");
+        speed->setDefault(100.0);
+        speed->setRange(0.01, 100.0);
+        speed->setDisplayRange(1.0, 100.0);
+        speed->setIncrement(1.0);
+        speed->setDigits(2);
+        speed->setDoubleType(OFX::eDoubleTypePlain);
+        speed->setAnimates(false);
+        page->addChild(*speed);
+
+        OFX::ChoiceParamDescriptor* rate = desc.defineChoiceParam(kParamClipRate);
+        rate->setLabels("Clip Frame Rate", "Clip Frame Rate", "Clip Frame Rate");
+        rate->setScriptName(kParamClipRate);
+        rate->setHint("Change this only if the clip was recorded at another frame rate than the timeline.");
+        for (const auto& choice : kClipRates) rate->appendOption(choice.label);
+        rate->setDefault(0);
+        rate->setAnimates(false);
+        page->addChild(*rate);
 
         OFX::IntParamDescriptor* reach = desc.defineIntParam(kParamReach);
         reach->setLabels("Probe Reach", "Probe Reach", "Probe Reach");

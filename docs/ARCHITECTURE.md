@@ -1,7 +1,7 @@
 # Architecture
 
-Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Implemented and tested without Resolve: the worker process, the
-client and the picture conversion. Planned: `timing` (Mode 1), the result cache, and everything in Modes 2 and 3.
+Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 is implemented and tested outside Resolve, with a Speed %
+control; not yet tried in Resolve. Planned: automatic speed and Mode 2.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
@@ -43,8 +43,11 @@ Plugin outputs         25   .25   .50   .75    26
 For output time `t`:
 
 1. `position = t * speed * (media fps / timeline fps)`; `s = floor(position)`; `timestep = position - s`
-2. Check that `s` equals `SrcFrame`. If not, output the original frame and report it.
-3. Output the original at timestep 0, otherwise `RIFE(fetch(t), fetch(t + 1), timestep)`.
+2. Check that `s` equals `SrcFrame`. If not, output the original frame and report it. The position may lie up to 0.02 outside the
+   frame, because Resolve may round differently right at a source frame.
+3. Output the original at timestep 0 (within 0.001), otherwise `RIFE(fetch(t), fetch(t + 1), timestep)`.
+
+At Speed % 100, the default, the effect does nothing and does not complain: that is how it arrives on a clip that is already slow.
 
 The frame-rate factor is 1 for media that matches the timeline. Resolve hides the media's own rate, so the user sets it in a
 **Clip frame rate** control (default: same as timeline) until it can be read from the source file (D-014).
@@ -52,8 +55,8 @@ The frame-rate factor is 1 for media that matches the timeline. Resolve hides th
 This is correct for trimmed clips, because `t` counts from the start of the media. Each frame is computed on its own, so the
 result does not depend on the order in which Resolve renders.
 
-Frames at 100% pass through. At the end of the media both pictures are the same, and the original is output. Whether speeds
-above 100% should do anything is open.
+Where both pictures are the same, at the end of the media or in a held drawing, the original is output. Speeds above 100% are not
+offered.
 
 ### Automatic speed (after the Speed % control works)
 
@@ -120,9 +123,9 @@ DaVinci Resolve process                      Separate process
 | Module | Responsibility | Where | Testable without Resolve |
 |---|---|---|---|
 | `plugin` | OFX actions, parameters, messages, log | `src/plugin` | partly, in the mini host |
-| `timing` | pure functions: position, timestep, speed check, holds, cuts | planned | yes |
+| `timing` | pure functions: position, timestep, speed check, holds, cuts | `src/core/timing.*`; holds and cuts planned | yes |
 | `frames` | float RGBA to engine format and back | `src/core/frames.*` | yes |
-| cache | recent results | planned | yes |
+| cache | recent results | `src/core/result_cache.*` | yes |
 | `client` | start, talk to and restart the worker | `src/client` | yes, against a fake worker |
 | `worker` | protocol and inference | `src/worker` | yes, against the CLI |
 
@@ -164,15 +167,14 @@ the worker causes trouble this decision can be reversed behind the `client` inte
 
 ## Caching
 
-1. Signatures: tiny, keyed by time and render scale.
-2. Source frames: a few only. A 1080p float RGBA frame is 32 MB.
-3. Results: small RAM cache with a fixed byte budget. Needed from the first version: Resolve asks for the same frame up to
-   four times in a row. [Measured]
-4. Finished effect: Resolve's own render cache, or Render in Place.
+1. Results: the latest RIFE frames, at most 64 MB, about ten at 1080p. Needed because Resolve asks for the same frame up to four times
+   in a row. [Measured]
+2. Finished effect: Resolve's own render cache, or Render in Place.
 
 A plugin disk cache is postponed until measurements show that Resolve's cache is not enough.
 
-Every key includes time, render scale, model and the settings that affect pixels.
+A result is found by a hash of its two source pictures, their size, the timestep and the model folder, not by time. A change to the
+clip, an earlier effect or the preview size therefore cannot bring back a wrong frame (D-017).
 
 ## Failure behaviour
 

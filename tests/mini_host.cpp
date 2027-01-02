@@ -233,6 +233,7 @@ OfxStatus paramDefine(OfxParamSetHandle h, const char* type, const char* name, O
     setString(handle(p.props), kOfxPropType, 0, kOfxTypeParameter);
     setString(handle(p.props), kOfxPropName, 0, name);
     if (std::strcmp(type, kOfxParamTypePage) == 0) p.props.strings[kOfxParamPropPageChild];
+    if (std::strcmp(type, kOfxParamTypeChoice) == 0) p.props.strings[kOfxParamPropChoiceOption];
     if (out) *out = handle(p.props);
     return kOfxStatOK;
 }
@@ -251,9 +252,10 @@ OfxStatus paramProps(OfxParamHandle h, OfxPropertySetHandle* out) {
     *out = handle(param(h)->props);
     return kOfxStatOK;
 }
-// Only double and integer parameters exist so far.
+// Only double, integer and choice parameters exist so far.
 OfxStatus readParam(Param& p, va_list args) {
-    if (p.props.strings[kOfxParamPropType].at(0) == kOfxParamTypeInteger) {
+    const std::string& type = p.props.strings[kOfxParamPropType].at(0);
+    if (type == kOfxParamTypeInteger || type == kOfxParamTypeChoice) {
         *va_arg(args, int*) = static_cast<int>(p.value);
     } else {
         *va_arg(args, double*) = p.value;
@@ -510,77 +512,107 @@ void setModelFolder(const std::string& folder) {
     std::ofstream(std::filesystem::path(std::getenv("RMFX_DATA_DIR")) / "model_folder.txt") << folder << "\n";
 }
 
-// RIFE Test Position against the fake worker, which mixes two pictures and marks the first (top left) pixel.
-void checkInterpolation(OfxPlugin* plugin, Effect& instance) {
-    constexpr int kWidth = 6, kHeight = 4;
-    Frame before = makeFrame(kWidth, kHeight, 1, 51.0f / 255), after = makeFrame(kWidth, kHeight, 1, 151.0f / 255);
-    for (size_t i = 3; i < before.pixels.size(); i += 4) before.pixels[i] = after.pixels[i] = 1.0f;
-    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
-    Clip unused;
-    attachFrame(unused, before);
-    attachFrame(unused, after);
-    attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
+// Mode 1 against the fake worker, which mixes two pictures and marks the first (top left) pixel.
+void checkSpeed(OfxPlugin* plugin, Effect& instance) {
+    constexpr int kWidth = 6, kHeight = 4, kLevels[] = {51, 151, 251};
+    std::vector<Frame> frames;
+    for (const int level : kLevels) {
+        frames.push_back(makeFrame(kWidth, kHeight, 1, static_cast<float>(level) / 255));
+        for (size_t i = 3; i < frames.back().pixels.size(); i += 4) frames.back().pixels[i] = 1.0f;
+    }
     Clip& source = instance.clips[kOfxImageEffectSimpleSourceClipName];
-    source.media = {&before, &after};
-    source.renderTime = 0;
-    source.srcFrame = 0;
-    Param& position = instance.params["testPosition"];
+    Clip unused;
+    for (Frame& frame : frames) {
+        attachFrame(unused, frame);
+        source.media.push_back(&frame);
+    }
+    setDouble(handle(source.props), kOfxImageEffectPropFrameRate, 0, 24.0);
+    Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
+    attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
+    Param& speed = instance.params["speedPercent"];
+    Param& clipRate = instance.params["clipFrameRate"];
     PropertySet args = renderArgs(kWidth, kHeight);
 
-    enum class Shown { original, generated, neither };
-    const auto render = [&] {
+    // Renders one frame, and returns what the log calls it.
+    const auto render = [&](double time, int srcFrame) {
         std::fill(dst.pixels.begin(), dst.pixels.end(), -1.0f);
+        source.renderTime = time;
+        source.srcFrame = srcFrame;
+        setDouble(handle(args), kOfxPropTime, 0, time);
+        setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, srcFrame);
         CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
         CHECK(g_imagesOut == 0);
-        bool original = true, generated = true;
+        return logged(readLogs(), "render", "shown");
+    };
+    // True if the picture has this level everywhere, and the mark exactly when it should come from the worker.
+    const auto picture = [&](int level, bool marked) {
         constexpr size_t kTopLeft = static_cast<size_t>(kHeight - 1) * kWidth * 4;  // OFX pictures start at the bottom
+        bool good = true;
         for (size_t i = 0; i < dst.pixels.size(); ++i) {
-            const bool alpha = i % 4 == 3;
-            original &= dst.pixels[i] == (alpha ? 1.0f : 51.0f / 255);
-            const size_t marked = i - kTopLeft;  // red, green, blue are 3, 2, 1
-            generated &= dst.pixels[i] == (alpha ? 1.0f : i >= kTopLeft && marked < 3 ? static_cast<float>(3 - marked) / 255 : 76.0f / 255);
+            const size_t inMark = i - kTopLeft;  // red, green, blue are 3, 2, 1
+            const bool mark = marked && i >= kTopLeft && inMark < 3;
+            good &= dst.pixels[i] == (i % 4 == 3 ? 1.0f : static_cast<float>(mark ? 3 - static_cast<int>(inMark) : level) / 255);
         }
-        return original ? Shown::original : generated ? Shown::generated : Shown::neither;
+        return good;
     };
 
-    position.value = 0.0;
-    CHECK(render() == Shown::original);
-    CHECK(logged(readLogs(), "render", "rife") == "no");
+    // The effect has just been dropped on a clip at 25%: no speed entered yet, so no complaint.
+    speed.value = 100;
+    CHECK(render(5, 1) == "original" && picture(151, false) && g_messages == 0);
 
-    position.value = 0.25;
-    CHECK(g_messages == 0);
-    CHECK(render() == Shown::original);  // no model folder is set yet
-    CHECK(render() == Shown::original);
-    CHECK(g_messages == 1);  // not once per frame
-    CHECK(logged(readLogs(), "render", "rife") == "failed");
-
+    speed.value = 25;
+    CHECK(render(1, 0) == "failed" && picture(51, false));  // no model folder is set yet
+    CHECK(render(1, 0) == "failed" && g_messages == 1);  // not once per frame
     setModelFolder("C:\\some folder\\good");
-    CHECK(render() == Shown::generated);
-    CHECK(logged(readLogs(), "render", "rife") == "ok");
+    CHECK(render(0, 0) == "original" && picture(51, false));
+    CHECK(render(1, 0) == "generated" && picture(76, true));
+    CHECK(render(1, 0) == "cached" && picture(76, true));
+    CHECK(render(3, 0) == "generated" && picture(126, true));
+    CHECK(render(4, 1) == "original" && picture(151, false));
+    CHECK(render(5, 1) == "generated" && picture(176, true));
+    CHECK(render(4, 0) == "next" && picture(151, false));  // as if Resolve had rounded the other way
+    CHECK(render(9, 2) == "same" && picture(251, false));  // nothing comes after the last frame
 
-    setModelFolder("C:\\some folder\\always_crashes");
-    CHECK(render() == Shown::original);
+    // 50% of a 30 fps clip on a 24 fps timeline moves 0.625 source frames at a time.
+    speed.value = 50;
+    clipRate.value = 5;
+    CHECK(clipRate.props.strings[kOfxParamPropChoiceOption].at(5) == "30");
+    CHECK(render(2, 1) == "cached" && picture(176, true));  // 1.25, the same picture as above
+    clipRate.value = 0;
+    CHECK(g_messages == 1);
+
+    CHECK(render(5, 1) == "failed" && picture(151, false));  // 50% entered for a clip at 25%
     CHECK(g_messages == 2);
 
+    speed.value = 25;
+    setModelFolder("C:\\some folder\\always_crashes");
+    CHECK(render(1, 0) == "failed" && picture(51, false) && g_messages == 3);
+
     setModelFolder("C:\\some folder\\slow");
-    CHECK(render() == Shown::generated);
+    CHECK(render(1, 0) == "generated");
     g_abort = 1;
-    CHECK(render() == Shown::original);
+    CHECK(render(2, 0) == "cancelled" && picture(51, false));
     CHECK(std::atof(logged(readLogs(), "render", "total_ms").c_str()) < 400.0);  // the slow worker needs 600
     CHECK(logged(readLogs(), "render", "aborted") == "1");
     g_abort = 0;
-    CHECK(render() == Shown::generated);
-    CHECK(g_messages == 2);
+    CHECK(render(2, 0) == "generated" && picture(101, true));
+    CHECK(g_messages == 3);
     CHECK(readLogs().find("some folder") == std::string::npos);
-    position.value = 0.0;
+
+    args.ints.erase(kOfxImageEffectPropSrcFrame);  // a host other than Resolve
+    setDouble(handle(args), kOfxPropTime, 0, 1);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    CHECK(logged(readLogs(), "render", "shown") == "failed" && picture(51, false));
+    speed.value = 100;
     source.media.clear();
 }
 
-// Renders raw frames through the plugin for tools/compare_rife.py, in the format of tools/rife_frames.cpp.
+// For tools/compare_rife.py: slows a clip of raw BGR frames down to a whole percentage, as Resolve would, and writes
+// every output frame.
 struct RawJob {
     int width, height;
     const char *input, *output;
-    std::vector<double> positions;
+    int speed;
 };
 
 bool renderRaw(OfxPlugin* plugin, Effect& instance, const RawJob& job) {
@@ -608,20 +640,18 @@ bool renderRaw(OfxPlugin* plugin, Effect& instance, const RawJob& job) {
     attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
     PropertySet args = renderArgs(job.width, job.height);
     std::ofstream out(job.output, std::ios::binary);
-    for (size_t n = 0; n + 1 < frames.size(); ++n) {
-        source.renderTime = static_cast<double>(n);
-        source.srcFrame = static_cast<int>(n);
-        setDouble(handle(args), kOfxPropTime, 0, source.renderTime);
-        for (const double position : job.positions) {
-            instance.params["testPosition"].value = position;
-            if (plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) != kOfxStatOK ||
-                logged(readLogs(), "render", "rife") != "ok") {
-                return false;
-            }
-            std::printf("position=%.2f rife_ms=%s\n", position, logged(readLogs(), "render", "rife_ms").c_str());
-            for (size_t i = 0; i < size; ++i) bgr[i] = static_cast<unsigned char>(std::lround(dst.pixels[at(i)] * 255.0f));
-            out.write(reinterpret_cast<const char*>(bgr.data()), static_cast<std::streamsize>(size));
-        }
+    instance.params["speedPercent"].value = job.speed;
+    const int length = static_cast<int>(frames.size()) * 100 / job.speed;
+    for (int time = 0; time < length; ++time) {
+        source.renderTime = time;
+        source.srcFrame = time * job.speed / 100;
+        setDouble(handle(args), kOfxPropTime, 0, time);
+        setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, source.srcFrame);
+        if (plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) != kOfxStatOK) return false;
+        const std::string log = readLogs();
+        std::printf("%s %s\n", logged(log, "render", "shown").c_str(), logged(log, "render", "shown_ms").c_str());
+        for (size_t i = 0; i < size; ++i) bgr[i] = static_cast<unsigned char>(std::lround(dst.pixels[at(i)] * 255.0f));
+        out.write(reinterpret_cast<const char*>(bgr.data()), static_cast<std::streamsize>(size));
     }
     return static_cast<bool>(out);
 }
@@ -675,14 +705,14 @@ void run(HMODULE module, const RawJob* job) {
           kOfxStatOK);
     CHECK(instance.clips.count(kOfxImageEffectSimpleSourceClipName) == 1);
     CHECK(instance.clips.count(kOfxImageEffectOutputClipName) == 1);
-    CHECK(instance.params.count("testPosition") == 1);
+    CHECK(instance.params.count("speedPercent") == 1);
     if (g_failures) return;
 
     setString(handle(instance.props), kOfxPropType, 0, kOfxTypeImageEffectInstance);
     setString(handle(instance.props), kOfxImageEffectPropContext, 0, kOfxImageEffectContextFilter);
-    Param& position = instance.params["testPosition"];
-    position.value = position.props.doubles[kOfxParamPropDefault].at(0);
-    CHECK(position.value == 0.0);
+    Param& speed = instance.params["speedPercent"];
+    speed.value = speed.props.doubles[kOfxParamPropDefault].at(0);
+    CHECK(speed.value == 100.0);
     Param& reach = instance.params["probeReach"];
     reach.value = reach.props.ints[kOfxParamPropDefault].at(0);
     CHECK(reach.value == 0.0);
@@ -734,7 +764,7 @@ void run(HMODULE module, const RawJob* job) {
     reach.value = 8;
     checkSlowMotion(plugin, instance);
     reach.value = 0;
-    checkInterpolation(plugin, instance);
+    checkSpeed(plugin, instance);
 
     PropertySet needed;
     PropertySet neededArgs;
@@ -758,11 +788,10 @@ void run(HMODULE module, const RawJob* job) {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // keep the output if the plugin crashes
     RawJob job = {};
-    if (argc >= 7) {
-        job = {std::atoi(argv[2]), std::atoi(argv[3]), argv[4], argv[5], {}};
-        for (int i = 6; i < argc; ++i) job.positions.push_back(std::atof(argv[i]));
+    if (argc == 7) {
+        job = {std::atoi(argv[2]), std::atoi(argv[3]), argv[4], argv[5], std::atoi(argv[6])};
     } else if (argc != 2) {
-        std::printf("usage: mini_host <plugin.ofx> [<width> <height> <frames.bgr> <output.bgr> <position>...]\n");
+        std::printf("usage: mini_host <plugin.ofx> [<width> <height> <frames.bgr> <output.bgr> <speed in %%>]\n");
         return 2;
     }
     const char* logFolder = std::getenv("RMFX_DATA_DIR");

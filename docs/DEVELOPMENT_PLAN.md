@@ -44,8 +44,8 @@ Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
 3. Done 2027-01-02 on synthetic frames: `tools/compare_rife.py`, 60 to 66 dB against the installed CLI, limit 55 dB.
    Real footage still has to be compared.
 4. Done 2027-01-02 outside Resolve: the worker process, connected to the plugin, with flip, cancellation, time-out and restart (D-016).
-   A temporary RIFE Test Position control uses it. Not yet tried in Resolve; do that together with step 5.
-5. Implement Mode 1 at constant speed with the Speed % and Clip frame rate controls, the `SrcFrame` check and a small result cache.
+5. Code done 2027-01-02, outside Resolve: Mode 1 at constant speed with the Speed % and Clip Frame Rate controls, the `SrcFrame` check
+   and a small result cache. A 25% clip matches the CLI on all 12 frames in the mini host. **Next: the check in Resolve.**
 6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 
 **Done when** a real clip at 25% in Resolve matches the CLI result for the same frames, by measurement and by

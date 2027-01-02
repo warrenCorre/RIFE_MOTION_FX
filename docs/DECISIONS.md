@@ -149,3 +149,11 @@ project would break when the folder moves.
 
 **Alternatives:** inherited handles instead of names, with less to clash but harder to test by hand; keeping the worker after an
 error, which is not safe after the GPU has been lost.
+
+## D-017: Find cached frames by the contents of their source pictures
+
+2027-01-02. Accepted. Replaces the plan to use time and render scale as the key.
+
+The plugin is not told when something before it changes, such as another effect or the clip's trim. A key made from time could then
+return an old picture. Hashing both pictures costs a few milliseconds and cannot go stale. Cost: the two pictures must be fetched and
+converted even when the result is known, about 30 ms at 1080p, against 700 ms for a new frame.
