@@ -16,8 +16,9 @@ in Resolve on one 28 fps phone clip.** See [docs/SESSION_STATE.md](docs/SESSION_
    An effect added with 0.5 or earlier may keep its old setting, so set it to Automatic once.
 4. For anime, turn on Smooth Held Drawings: it spreads each movement over the 2 or 3 frames a drawing is held, and does not blend across
    cuts.
-5. Render. Playback in the timeline is not smooth yet: without Resolve's render cache it lags, and the cache keeps only one picture per
-   original frame. Leave "Use render cached images" off when exporting.
+5. For smooth playback in the timeline, right-click the clip and choose Render in Place. Do this last: the result is a new video file. Resolve's
+   render cache is no substitute, because it keeps only one picture per original frame.
+6. Export. Leave "Use render cached images" off.
 
 Resolve does not tell the plugin the clip's speed, which is why it is entered twice. If the two do not match, the plugin shows Resolve's
 own frames and says so. Speed ramps and reverse do the same for now; ramps are planned, with keyframes inside the plugin.

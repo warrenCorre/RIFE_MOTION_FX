@@ -9,7 +9,7 @@ Last updated: 2027-01-02
 | Build status | Release and Debug build cleanly; 8 of 8 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
 | Installed version | 0.6 with rife-v4.6, installed 2027-01-02, works in Resolve on one camera clip |
-| Known bugs | **Resolve's render cache keeps one picture per source frame, so cached playback is as choppy as without RIFE** (exports are not affected); In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
+| Known bugs | **Resolve's render cache keeps one picture per source frame, so cached playback is as choppy as without RIFE** (exports are not affected; Render in Place solves it); In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
 ## Completed
@@ -61,8 +61,11 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
   frame of its source frame (positions 28.88, 29.75, 30.92, 31.79 ...). So the cache holds one picture per source frame, and later frames
   replace earlier ones.
 - Without the cache, a run of 40 renders took 33 s, about 1.2 per second.
+- **Render in Place works.** On a copy of the timeline it took 3.5 minutes for the 10.5 s clip (242 RIFE frames, 10 originals, no failure) and made a
+  146 MB ProRes 422 file. Each of its 252 frames matches the same frame of the 0.5 export best, and no neighbours are equal. A recording of the
+  viewer shows 24 picture changes in every second, 50 ms apart at most, and 251 different frames; the first was already on screen.
 - 0.5 with the workaround Speed % 29.17: the user's export has 252 RIFE frames and no failure, and no two neighbouring frames are equal.
-- Not checked: an export with 0.6, and the new frames by eye at full size.
+- Not checked: an export with 0.6 from the Deliver page, and the new frames by eye at full size.
 
 2027-01-02, plugin 0.6, outside Resolve: [Measured]
 
@@ -168,13 +171,12 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-0.6 works on the camera clip (see the last tests). **Smooth playback is the
-open problem:** Resolve's clip cache cannot hold the new frames. Test in this order, with the recording and comparison used above:
+0.6 works on the camera clip (see the last tests). For smooth playback
+in the timeline, use Render in Place; Resolve's clip cache cannot hold the new frames. Possible later, if the extra step is a nuisance:
 
-1. Render in Place: makes a new media file, so it should keep every timeline frame. Untested.
-2. A compound clip around the slowed clip: its own frames match the timeline's. Untested; the inner clip's cache may still get in the way.
-3. Render Cache off, and a larger cache in the plugin (memory or disk). A cached 1080p frame takes about 30 ms now, out of 42 ms at 24 fps,
-   so this needs a faster lookup.
+- A compound clip around the slowed clip. Untested; the inner clip's cache may get in the way.
+- A larger cache in the plugin (memory or disk) with Render Cache off. A cached 1080p frame takes about 30 ms now, out of 42 ms at 24 fps,
+  so this needs a faster lookup.
 
 Exports must not use "Use render cached images" (Deliver, Advanced Settings): they would probably get the same wrong pictures. [Unverified]
 

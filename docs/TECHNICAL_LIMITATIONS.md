@@ -18,7 +18,7 @@ Evidence labels are defined in RESEARCH.md.
 | Generated frames have 8 bits per channel | [Official: source] | Upstream RIFE code only accepts 8-bit input; original frames keep full precision. Higher precision needs our own input and output steps (Phase 5) |
 | Resolve hides the media's own frame rate | [Measured] | Read from MP4 and MOV files from 0.6. For other files the user chooses or types it |
 | 23.976 fps media on a 24 fps timeline drifts by 1 frame in 1000 | [Measured] | Works with "Same as timeline" for about the first 10 s of the media file at 25%; after that frames fail the check until Clip Frame Rate is set to 23.976 or Automatic (calculated) |
-| Resolve's render cache keeps one picture per source frame | [Measured] | Cached playback is as choppy as without RIFE; exports without cached images are right. Render in Place, a compound clip or a plugin cache are to be tested |
+| Resolve's render cache keeps one picture per source frame | [Measured] | Cached playback is as choppy as without RIFE; exports without cached images are right. For smooth playback use Render in Place, which keeps every frame |
 | Resolve's speed ramps and curves cannot be followed | [Measured] | Original frames and a message; Mode 2 in Phase 4 |
 | Resolve does not offer the OFX Retimer context | [Measured] | Filter context only |
 | The compiler, CMake and Ninja are not on PATH | [Measured] | Run `vcvars64.bat` before building |

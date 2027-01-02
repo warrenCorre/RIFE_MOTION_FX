@@ -202,7 +202,7 @@ the worker causes trouble this decision can be reversed behind the `client` inte
 
 1. Results: the latest RIFE frames, at most 64 MB, about ten at 1080p. Needed because Resolve asks for the same frame up to four times
    in a row. [Measured]
-2. Finished effect: Resolve's clip cache does **not** work: it keeps one picture per source frame. [Measured] Render in Place is untested.
+2. Finished effect: Resolve's clip cache does **not** work: it keeps one picture per source frame. [Measured] Render in Place works. [Measured]
 
 A plugin disk cache is postponed until measurements show that Resolve's cache is not enough.
 
