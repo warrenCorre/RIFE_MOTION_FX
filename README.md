@@ -4,7 +4,7 @@ A personal DaVinci Resolve effect that aims to make slow motion smooth using RIF
 entirely on the local machine.
 
 **Status: in development. Version 0.4 fills in the frames of a clip at a constant speed with RIFE. In DaVinci Resolve 21 Free it matched the
-rife-ncnn-vulkan tool on a real clip at 25%. Version 0.5 adds Smooth Held Drawings for anime, tested outside Resolve only.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
+rife-ncnn-vulkan tool on a real clip at 25%. Version 0.5 adds Smooth Held Drawings for anime, which works in Resolve on the same clip; other footage is untested.** See [docs/SESSION_STATE.md](docs/SESSION_STATE.md).
 
 ## Intended use
 

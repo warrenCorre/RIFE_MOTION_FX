@@ -4,12 +4,12 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 3 started: Smooth Held Drawings built, not yet tried in Resolve. Phase 2 open: ending the worker during a render, step 6 |
+| Stage | Phase 3 started: Smooth Held Drawings works in Resolve on one clip. Phase 2 open: ending the worker during a render, step 6 |
 | Source code | plugin 0.5: RIFE slow motion at one constant speed (Mode 1), optional smoothing of held drawings |
 | Build status | Release and Debug build cleanly; 7 of 7 tests pass in both |
-| Working features | in Resolve 21 Free: RIFE slow motion at 25% (0.4). Outside Resolve only: Smooth Held Drawings (0.5) |
-| Installed version | 0.5 with rife-v4.6, installed 2027-01-02; 0.5 not yet tried in Resolve |
-| Known bugs | none |
+| Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
+| Installed version | 0.5 with rife-v4.6, installed 2027-01-02 |
+| Known bugs | none; RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
 ## Completed
@@ -49,6 +49,17 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.5 in Resolve 21 Free, Smooth Held Drawings on, the same anime clip at 25%, rendered by the user to H.264: [Measured]
+
+- Export of 209 frames: 186 RIFE frames, 23 originals, no failure. 170 s in all, 0.82 s per output frame; median 0.77 s per new frame.
+- Nearly still steps: 1 of 208, against 84 of 208 in the 0.4 render.
+- On 60 frames in the middle, the plugin in the mini host uses the same source frames and positions, and the pictures agree to 45.6 to
+  48.2 dB, so what is left is the H.264 compression. `srcframe` is one lower in Resolve at some whole positions and `from`/`to` shift with it;
+  compare `srcframe + from` and `srcframe + to`, not `from` and `to` alone.
+- By eye, in the frames viewed: lines stay sharp, but the largest mouth changes smear for a few frames (around output frames 160 and 207).
+  The last frame of the export lies in the middle of such a change and is clearly smeared.
+- Before Speed % was 25, 195 preview renders showed originals with the mismatch message, as intended.
 
 2027-01-02, plugin 0.5 in the mini host with real RIFE, 36 frames of the same anime clip at 25%, Smooth Held Drawings on: [Measured]
 
@@ -121,9 +132,11 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed. Next, the user renders the same clip with Smooth Held Drawings on; check the log: `from`, `to`, no `failed`, time per frame.
+The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed and its render of the same clip
+with Smooth Held Drawings on is checked. Next, the user tries the switch on other shots: a cut, fast action, a pan behind a held character. Also
+one real camera clip with the switch off. Check each log and render.
 
-Then, in this order unless the user says otherwise: try the switch on other shots (cuts, fast action, a pan behind a held character); end
+Then, in this order unless the user says otherwise: end
 `rife_worker.exe` during a render in Resolve; step 6, automatic speed.
 
 The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

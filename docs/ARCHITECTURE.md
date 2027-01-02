@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 works in Resolve with a Speed % control (0.4).
-Smooth Held Drawings (0.5) is tested outside Resolve only. Planned: automatic speed and Mode 2.
+Smooth Held Drawings (0.5) works in Resolve on one anime clip. Planned: automatic speed and Mode 2.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem

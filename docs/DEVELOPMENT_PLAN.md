@@ -57,7 +57,7 @@ eye, and killing the worker mid-render does not crash Resolve.
 Needs short clips chosen by the user: on twos, a hard cut, fast action, a pan behind a held character.
 
 **Started 2027-01-02, before the end of Phase 2, because the user saw dead frames.** Smooth Held Drawings with cut protection is built and
-tested outside Resolve (0.5, D-018). Next: the check in Resolve. The rest below is open.
+works in Resolve on one clip (0.5, D-018). Next: other shots. The rest below is open.
 
 Grain-tolerant repeat detection, optional smoothing of held drawings, cut detection, "Show Problems", and a
 model comparison. rife-v4.18 is the first candidate; downloading it needs approval.
