@@ -17,6 +17,8 @@
 
 #include <windows.h>
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdarg>
 #include <cstdlib>
@@ -148,7 +150,9 @@ struct Frame {
 struct Clip {
     PropertySet props;
     Frame* frame = nullptr;  // null: the host has no image to give
-    std::vector<Frame*> timeline;  // when not empty, one image per time, as after a speed change
+    std::vector<Frame*> media;  // when not empty, the source frames of a clip whose speed was changed
+    double renderTime = 0.0;    // the frame being rendered, and the source frame Resolve shows there
+    int srcFrame = 0;
 };
 
 struct Effect {
@@ -193,10 +197,11 @@ OfxStatus clipProps(OfxImageClipHandle h, OfxPropertySetHandle* out) {
 OfxStatus clipGetImage(OfxImageClipHandle h, OfxTime time, const OfxRectD*, OfxPropertySetHandle* out) {
     const Clip& clip = *reinterpret_cast<Clip*>(h);
     Frame* frame = clip.frame;
-    if (!clip.timeline.empty()) {
-        const double index = std::floor(time);
-        const bool inside = index >= 0 && index < static_cast<double>(clip.timeline.size());
-        frame = inside ? clip.timeline[static_cast<size_t>(index)] : nullptr;
+    if (!clip.media.empty()) {
+        // Measured in Resolve (docs/HOST_PROBE.md): other times step through the source, not through the slowed clip,
+        // and the first or last frame repeats beyond the ends of the media.
+        const double index = clip.srcFrame + std::floor(time - clip.renderTime);
+        frame = clip.media[static_cast<size_t>(std::clamp(index, 0.0, static_cast<double>(clip.media.size() - 1)))];
     }
     if (!frame) return kOfxStatFailed;
     ++g_imagesOut;
@@ -451,10 +456,12 @@ std::string loggedCode(const std::string& log, const std::string& key) {
     return value.substr(0, value.find('/'));
 }
 
-// Plays a clip slowed to 25% the way the plan expects Resolve to: each source frame repeated four times.
+// Renders one frame of a clip slowed to 25%, the way Resolve delivers it.
 void checkSlowMotion(OfxPlugin* plugin, Effect& instance) {
-    constexpr int kWidth = 160, kHeight = 90, kSourceFrames = 6, kRepeats = 4, kFirstCode = 40;
+    constexpr int kWidth = 160, kHeight = 90, kSourceFrames = 12, kFirstCode = 40;
     constexpr int kRowBytes = kWidth * 4 * static_cast<int>(sizeof(float));
+    constexpr double kTime = 14.0, kSpeed = 0.25;
+    constexpr int kSrcFrame = static_cast<int>(kTime * kSpeed);  // 3
     std::vector<Frame> frames;
     for (int i = 0; i < kSourceFrames; ++i) {
         frames.push_back(makeFrame(kWidth, kHeight, 0, 0.25f));
@@ -464,28 +471,36 @@ void checkSlowMotion(OfxPlugin* plugin, Effect& instance) {
     Clip unused;
     for (Frame& frame : frames) {
         attachFrame(unused, frame);
-        for (int i = 0; i < kRepeats; ++i) source.timeline.push_back(&frame);
+        source.media.push_back(&frame);
     }
+    source.renderTime = kTime;
+    source.srcFrame = kSrcFrame;
     Frame dst = makeFrame(kWidth, kHeight, 0, -1.0f);
     attachFrame(instance.clips[kOfxImageEffectOutputClipName], dst);
 
     PropertySet args = renderArgs(kWidth, kHeight);
-    setDouble(handle(args), kOfxPropTime, 0, 6.0);
-    setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, kFirstCode + 1);
+    setDouble(handle(args), kOfxPropTime, 0, kTime);
+    setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, kSrcFrame);
     CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
-    CHECK(dst.pixels == frames[1].pixels);
+    CHECK(dst.pixels == frames[kSrcFrame].pixels);
     CHECK(g_imagesOut == 0);
 
     const std::string log = readLogs();
-    CHECK(logged(log, "render", "srcframe") == "41");
-    CHECK(loggedCode(log, "here") == "41");
-    CHECK(loggedCode(log, "t-2") == "41" && loggedCode(log, "t-3") == "40" && loggedCode(log, "t-6") == "40");
-    CHECK(loggedCode(log, "t1") == "41" && loggedCode(log, "t2") == "42" && loggedCode(log, "t8") == "43");
-    CHECK(loggedCode(log, "t+half") == "41");
-    CHECK(logged(log, "render", "t-7") == "no_image");
-    CHECK(logged(log, "render", "here") == logged(log, "render", "t1"));
-    CHECK(logged(log, "render", "here") != logged(log, "render", "t2"));
-    source.timeline.clear();
+    CHECK(logged(log, "render", "srcframe") == "3");
+    CHECK(loggedCode(log, "here") == "43" && loggedCode(log, "t+half") == "43");
+    CHECK(loggedCode(log, "t-1") == "42" && loggedCode(log, "t1") == "44" && loggedCode(log, "t7") == "50");
+    CHECK(loggedCode(log, "t-3") == "40" && loggedCode(log, "t-8") == "40");  // before the start of the media
+    CHECK(logged(log, "render", "here") != logged(log, "render", "t1"));
+
+    source.srcFrame = kSourceFrames - 1;
+    source.renderTime = (kSourceFrames - 1) / kSpeed;
+    setDouble(handle(args), kOfxPropTime, 0, source.renderTime);
+    setInt(handle(args), kOfxImageEffectPropSrcFrame, 0, source.srcFrame);
+    CHECK(plugin->mainEntry(kOfxImageEffectActionRender, handle(instance), handle(args), nullptr) == kOfxStatOK);
+    const std::string end = readLogs();
+    CHECK(loggedCode(end, "here") == "51" && logged(end, "render", "t1") == logged(end, "render", "here"));
+    CHECK(g_imagesOut == 0);
+    source.media.clear();
 }
 
 template <class F>

@@ -38,7 +38,8 @@ Phase 4. Still open: P7 (Color page), and P8 and P9 in part (cancellation, slow 
 
 ## Phase 2: RIFE integration
 
-1. Probe a slow render (P9): Probe Delay 1000 and 3000 on a few frames. Make the fake host return consecutive source frames.
+1. Probe a slow render and a 30 fps clip on a 24 fps timeline (HOST_PROBE.md, cases 8 and 9). Not run yet. The fake host now
+   returns consecutive source frames, as Resolve does (done 2027-01-02).
 2. Build the worker from upstream RIFE source and ncnn. Try current ncnn first, because it may not need the
    Vulkan SDK; otherwise ask the user before installing the SDK.
 3. Check the worker against the installed CLI on the same frames with rife-v4.6. Agree a PSNR threshold

@@ -49,7 +49,8 @@ Clip: `build\test-media\probe_24fps.mp4` from `scripts\make_test_clip.ps1`, on a
 5. Reverse
 6. Trimmed by at least 20 frames at both ends
 7. Case 3 on the Color page, and on the Fusion page if time allows
-8. Case 3 with Probe Delay 1000 and then 3000 on a few frames; move the playhead while it waits
+8. 100% with Probe Delay 3000 on about one second of the clip; move the playhead while it waits, then render
+9. `probe_30fps.mp4` (`make_test_clip.ps1 -Fps 30`) at 50% on the 24 fps timeline
 
 `tools/read_codes` lists the source frames present in a rendered file.
 

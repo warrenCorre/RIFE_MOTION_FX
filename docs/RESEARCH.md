@@ -57,6 +57,9 @@ second matching module would probably help inference. This has not been measured
   DaVinci Resolve Studio". The feature table lists "Scripting API" and workflow integration as Studio.
   [Official]
 - Sources disagree on whether anything remains in the Free console. [Reported]
+- Resolve 21.1 has a built-in MCP server (File > Setup AI Assistants). Digital Production calls it a "native MCP server in
+  DaVinci Resolve Studio"; Blackmagic's readme does not mention it. [Reported] So coding agents cannot drive the Free version
+  this way.
 - Consequence: a design that auto-imports or replaces clips by script must not be a dependency.
 
 ### Other Free limits [Official]
@@ -159,6 +162,11 @@ Evidence for host behaviour only. **Do not copy its code**: GPL would bind this 
   which would crash the calling process. Validate paths first. [Official: source]
 - Its pinned ncnn needs the Vulkan SDK. Current ncnn has `NCNN_SIMPLEVK` on by default, which may remove
   that need. Whether the RIFE code builds against current ncnn is [Unverified].
+- Checked 2027-01-02: [Official: source] the last commit is `a7532fc` (2022-10-23). Its CMake file calls
+  `find_package(Vulkan REQUIRED)`, so we need our own build file to avoid the SDK. Shaders are embedded as text and compiled when
+  the program runs. WebP is used only for image files, which our worker does not need.
+- ncnn release `20261020`: Vulkan is off by default and must be switched on; the in-house Vulkan loader is on by default; glslang is
+  built from source and comes with the full source archive (24.7 MB). [Official: source]
 
 ## 5. The user's quality baseline [Measured]
 

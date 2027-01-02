@@ -107,5 +107,5 @@ keyframes in the plugin. The user enters the speed twice, and must update Speed 
   the wrong ones.
 - Estimating the speed from `SrcFrame` alone: imprecise near the start of the media.
 
-**Affected:** `timing` gets simpler. Nothing already built changes, except that the slowed clip in `tests/mini_host.cpp` still imitates
-the old assumption and must return consecutive source frames before Phase 2 relies on it.
+**Affected:** `timing` gets simpler. Nothing already built changes, except that the slowed clip in `tests/mini_host.cpp` imitated the
+old assumption. It was corrected on the same day.
