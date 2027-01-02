@@ -8,7 +8,7 @@ Last updated: 2027-01-02
 | Source code | engine, worker, client, conversion, cache, held drawings; **no After Effects plugin yet** |
 | Build status | Release and Debug build cleanly; 6 of 6 tests pass in both |
 | Working features | none in After Effects |
-| Installed version | none |
+| Installed version | nothing in After Effects. The old Resolve plugin 0.6 was still in `C:\Program Files\Common Files\OFX\Plugins`; the user was given the command to remove it |
 | Known bugs | RIFE smears the largest drawing changes |
 | Current commit | run `git log -1` |
 
