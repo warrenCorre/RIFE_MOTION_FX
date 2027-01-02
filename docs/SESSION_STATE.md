@@ -8,7 +8,7 @@ Last updated: 2027-01-02
 | Source code | plugin 0.5: RIFE slow motion at one constant speed (Mode 1), optional smoothing of held drawings |
 | Build status | Release and Debug build cleanly; 7 of 7 tests pass in both |
 | Working features | in Resolve 21 Free: RIFE slow motion at 25% (0.4). Outside Resolve only: Smooth Held Drawings (0.5) |
-| Installed version | 0.4 with rife-v4.6, installed 2027-01-02 |
+| Installed version | 0.5 with rife-v4.6, installed 2027-01-02; 0.5 not yet tried in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -121,8 +121,7 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The user has a before/after video (`build/demo/before_after.mp4`, not in Git). If they like it: close Resolve, `scripts\install.ps1`
-(administrator approval), then render the same clip with Smooth Held Drawings on, and check the log: `from`, `to`, no `failed`, time per frame.
+The user has a before/after video (`build/demo/before_after.mp4`, not in Git). 0.5 is installed. Next, the user renders the same clip with Smooth Held Drawings on; check the log: `from`, `to`, no `failed`, time per frame.
 
 Then, in this order unless the user says otherwise: try the switch on other shots (cuts, fast action, a pan behind a held character); end
 `rife_worker.exe` during a render in Resolve; step 6, automatic speed.
