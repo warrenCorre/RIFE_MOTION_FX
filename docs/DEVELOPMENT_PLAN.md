@@ -40,11 +40,11 @@ Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
 
 1. Done 2027-01-02: probe a slow render and a 30 fps clip on a 24 fps timeline (HOST_PROBE.md, cases 8 and 9), and make the fake
    host return consecutive source frames, as Resolve does.
-2. Build the worker from upstream RIFE source and ncnn. Try current ncnn first, because it may not need the
-   Vulkan SDK; otherwise ask the user before installing the SDK.
-3. Check the worker against the installed CLI on the same frames with rife-v4.6. Agree a PSNR threshold
-   after measuring how much the CLI varies between its own runs.
-4. Connect plugin and worker; flip, pad, crop; cancellation, time-out and restart.
+2. Engine done 2027-01-02: upstream RIFE source with current ncnn, no Vulkan SDK (D-015). The worker process around it is part of
+   step 4.
+3. Done 2027-01-02 on synthetic frames: `tools/compare_rife.py`, 60 to 66 dB against the installed CLI, limit 55 dB.
+   Real footage still has to be compared.
+4. Write the worker process and connect it to the plugin; flip, pad, crop; cancellation, time-out and restart.
 5. Implement Mode 1 at constant speed with the Speed % and Clip frame rate controls, the `SrcFrame` check and a small result cache.
 6. Add automatic speed for whole percentages if the media's frame count can be read reliably.
 

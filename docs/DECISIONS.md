@@ -118,3 +118,17 @@ A 30 fps clip on a 24 fps timeline advances by `speed * 30 / 24` source frames p
 Speed % alone would fail the `SrcFrame` check on nearly every frame. The plugin gets a Clip frame rate control, defaulting to the
 timeline's rate. Reading the rate from the source file comes later, with automatic speed. Alternative: one combined
 "source frames per output frame" value, which needs no second control but is hard for a user to work out.
+
+## D-015: Build RIFE from pinned sources, outside the repository
+
+2027-01-02. Accepted. Follows D-004.
+
+`scripts/get_deps.ps1` fetches ncnn `20261020` (checksum checked) and rife-ncnn-vulkan `a7532fc` into `build/deps`, which Git ignores,
+and builds ncnn. Neither is copied into this repository. One line of upstream's `warp.cpp` is switched off in a generated copy,
+because current ncnn has removed 8-wide GPU data. OpenMP is off, so the program needs no extra runtime DLL.
+
+The engine builds in Release only: ncnn is large, and a Debug build cannot link the Release runtime. Our limit for agreement with
+the installed CLI is 55 dB, below the 60 dB measured and far above any visible difference.
+
+Alternatives: the 2022 ncnn that upstream pins, which needs the Vulkan SDK; starting the CLI for each frame, which would reload
+the model and pass pictures through files.

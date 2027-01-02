@@ -56,6 +56,9 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 Windows asks for administrator approval. `install.ps1 -Uninstall` removes the plugin. `make_test_clip.ps1` makes a
 clip with visible frame numbers in `build\test-media`.
 
+The RIFE engine needs `scripts\get_deps.ps1` once (about 25 MB of downloads, ten minutes of building) and is built in Release only.
+`python tools\compare_rife.py <RIFE folder>` checks it against the installed CLI; run it after any change to the engine, ncnn or model.
+
 Tests: `gain` and `frame_code` check the pixel code; `plugin_in_mini_host` loads the built plugin in a small fake host. The fake host
 proves nothing about Resolve's own behaviour. Always check changes in Resolve too.
 

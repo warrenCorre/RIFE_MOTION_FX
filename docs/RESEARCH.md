@@ -160,8 +160,11 @@ Evidence for host behaviour only. **Do not copy its code**: GPL would bind this 
 - Input and output are 8-bit RGB. The engine pads to multiples of 32. [Official: source]
 - `load_param_model` does not stop when a model file is missing and goes on to use a null file handle,
   which would crash the calling process. Validate paths first. [Official: source]
-- Its pinned ncnn needs the Vulkan SDK. Current ncnn has `NCNN_SIMPLEVK` on by default, which may remove
-  that need. Whether the RIFE code builds against current ncnn is [Unverified].
+- Its pinned ncnn needs the Vulkan SDK. Current ncnn has `NCNN_SIMPLEVK` on by default, which removes that need: the RIFE code
+  builds against ncnn `20261020` without the SDK, with one line switched off (`use_shader_pack8`, gone from ncnn). [Measured]
+- Built that way, it matches the installed CLI to 60 to 66 dB with rife-v4.6, and both score the same against a known true frame
+  (33.7 and 35.7 dB). The CLI repeats itself exactly. Speed is the same: 665 and 654 ms per 1080p frame, on battery. [Measured]
+- It takes and returns 8-bit pictures only, and it ignores GPU errors during inference. [Official: source]
 - Checked 2027-01-02: [Official: source] the last commit is `a7532fc` (2022-10-23). Its CMake file calls
   `find_package(Vulkan REQUIRED)`, so we need our own build file to avoid the SDK. Shaders are embedded as text and compiled when
   the program runs. WebP is used only for image files, which our worker does not need.

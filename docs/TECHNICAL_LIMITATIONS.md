@@ -15,6 +15,7 @@ Evidence labels are defined in RESEARCH.md.
 | Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
 | Fetching other times returns consecutive source frames, not the slowed stream | [Measured] | The position is calculated from the speed (D-013) |
 | `SrcFrame` is whole and covers only the frame being rendered | [Measured] | The user enters the speed; automatic only for some clips |
+| Generated frames have 8 bits per channel | [Official: source] | Upstream RIFE code only accepts 8-bit input; original frames keep full precision. Higher precision needs our own input and output steps (Phase 5) |
 | Resolve hides the media's own frame rate | [Measured] | The user sets it when it differs from the timeline |
 | Resolve's speed ramps and curves cannot be followed | [Measured] | Original frames and a message; Mode 2 in Phase 4 |
 | Resolve does not offer the OFX Retimer context | [Measured] | Filter context only |

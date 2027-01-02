@@ -4,8 +4,8 @@ Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 2, step 1 done; step 2 (worker) waits for download approval |
-| Source code | plugin 0.2, the host probe; no interpolation |
+| Stage | Phase 2, steps 1 to 3 done; next is step 4, the worker process |
+| Source code | plugin 0.2, the host probe; RIFE engine with a test tool, not connected to the plugin |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
 | Installed version | 0.2, the probe; works in Resolve |
@@ -28,10 +28,12 @@ Last updated: 2027-01-02
 - Phase 1 gate: Mode 1 at constant speed, position calculated from the speed (D-013)
 - Fake host corrected to return consecutive source frames, as Resolve does; 3 of 3 tests pass in Release and Debug
 - Step 1b cases 8 and 9 (3 s per frame, 30 fps media) rendered by the user and analysed (D-014)
+- RIFE engine (`src/worker/engine.*`) built with current ncnn without the Vulkan SDK (D-015)
+- `tools/rife_frames.cpp` and `tools/compare_rife.py`: our engine matches the installed CLI
 
 ## Current architecture
 
-Only the plugin shell exists (`src/plugin`, `src/core`). The rest is designed, not built: Resolve's Change
+The plugin shell (`src/plugin`, `src/core`) and the RIFE engine (`src/worker`) exist separately. The rest is designed, not built: Resolve's Change
 Clip Speed sets the length; the plugin calculates each frame's position from a Speed % control and fills in RIFE frames made by a
 separate worker process. See ARCHITECTURE.md.
 
@@ -41,9 +43,12 @@ separate worker process. See ARCHITECTURE.md.
 - Visual Studio Build Tools 2022 17.14.47: MSVC 19.44 (v143), Windows SDK 10.0.26100, CMake 3.31.6, Ninja 1.12.1.
   Not on PATH; first run
   `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`
-- Possibly needed for Phase 2: Vulkan SDK
+- `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, `compare_rife.py`: 12 generated frames at 1080p and 1000x562, rife-v4.6, 60.9 to 65.7 dB against the installed CLI.
+Synthetic frames only. About 0.65 s per 1080p frame on battery, the same as the CLI. The first model load took 7.3 s, a later one 1 s.
 
 2027-01-02, probe 0.2 in Resolve 21 Free: 3-second frames are tolerated and exported correctly; 30 fps media on a 24 fps timeline follows
 `time * speed * 30 / 24`. All 720 frames of the render are as expected.
@@ -83,9 +88,13 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-1. Ask the user before downloading the ncnn full source `20261020` (24.7 MB) and the rife-ncnn-vulkan source at `a7532fc` (0.6 MB, without
-   its models).
-2. Build the worker with our own CMake file, without the Vulkan SDK, and compare it with the installed CLI.
-   The rife-v4.6 model is already on the machine.
+Phase 2 step 4, in this order:
 
-Case 7 (Color page) is open and does not block Phase 2.
+1. Worker process: named pipe for commands, shared memory for pictures, model folder as a setting. Test it without Resolve,
+   including a killed worker, a time-out and a wrong message.
+2. Plugin side: start and restart the worker, flip the picture (OFX is bottom-up), convert float RGBA to 8-bit BGR and back, keep alpha.
+   Output the original frame on any failure.
+3. Allow for the first model load: 7.3 s was measured once.
+4. Upstream ignores GPU errors during inference. Detect them, for example by checking for an unchanged output buffer.
+
+The model is read from the user's rife-v4.6 folder for now. Case 7 (Color page) is open and does not block Phase 2.

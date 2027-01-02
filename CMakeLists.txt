@@ -66,6 +66,48 @@ add_executable(read_codes tools/read_codes.cpp)
 target_link_libraries(read_codes PRIVATE rmfx_core)
 target_compile_options(read_codes PRIVATE /W4 /WX /permissive- /EHsc)
 
+# RIFE engine for the worker process. scripts/get_deps.ps1 fetches the sources and builds ncnn, in Release only.
+set(DEPS_DIR "${CMAKE_SOURCE_DIR}/build/deps")
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${DEPS_DIR}/ncnn/lib/cmake/ncnn/ncnnConfig.cmake")
+  find_package(ncnn CONFIG REQUIRED PATHS "${DEPS_DIR}/ncnn" NO_DEFAULT_PATH)
+  set(RIFE_SRC "${DEPS_DIR}/rife-src/src")
+  file(GLOB RIFE_SHADERS "${RIFE_SRC}/*.comp")
+  set(SHADER_DIR "${CMAKE_BINARY_DIR}/shaders")
+  file(MAKE_DIRECTORY "${SHADER_DIR}")
+  foreach(SHADER IN LISTS RIFE_SHADERS)
+    cmake_path(GET SHADER FILENAME SHADER_NAME)
+    set(HEADER "${SHADER_DIR}/${SHADER_NAME}.hex.h")
+    add_custom_command(OUTPUT "${HEADER}"
+      COMMAND "${CMAKE_COMMAND}" "-DSHADER_SRC=${SHADER}" "-DSHADER_COMP_HEADER=${HEADER}"
+              -P "${RIFE_SRC}/generate_shader_comp_header.cmake"
+      DEPENDS "${SHADER}" WORKING_DIRECTORY "${SHADER_DIR}" VERBATIM)
+    list(APPEND SHADER_HEADERS "${HEADER}")
+  endforeach()
+  # Current ncnn no longer has 8-wide GPU data or the option for it. One line of upstream's warp.cpp still asks for it, so
+  # we compile a copy with that line switched off. The rest of the upstream code is used unchanged.
+  file(READ "${RIFE_SRC}/warp.cpp" WARP_CODE)
+  string(REPLACE "if (opt.use_shader_pack8)" "if (false)" WARP_FIXED "${WARP_CODE}")
+  if(WARP_FIXED STREQUAL WARP_CODE)
+    message(FATAL_ERROR "warp.cpp is not the expected version.")
+  endif()
+  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/upstream/warp.cpp" CONTENT "${WARP_FIXED}" @ONLY)
+  # Its warnings are not ours to fix.
+  add_library(rife_upstream STATIC "${RIFE_SRC}/rife.cpp" "${CMAKE_BINARY_DIR}/upstream/warp.cpp" ${SHADER_HEADERS})
+  target_include_directories(rife_upstream SYSTEM PUBLIC "${RIFE_SRC}" PRIVATE "${SHADER_DIR}")
+  target_link_libraries(rife_upstream PUBLIC ncnn)
+  target_compile_definitions(rife_upstream PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(rife_upstream PRIVATE /W0 /EHsc)
+  add_library(rmfx_engine STATIC src/worker/engine.cpp)
+  target_include_directories(rmfx_engine PUBLIC src)
+  target_link_libraries(rmfx_engine PRIVATE rife_upstream)
+  target_compile_options(rmfx_engine PRIVATE /W4 /WX /permissive- /EHsc /external:W0)
+  add_executable(rife_frames tools/rife_frames.cpp)
+  target_link_libraries(rife_frames PRIVATE rmfx_engine)
+  target_compile_options(rife_frames PRIVATE /W4 /WX /permissive- /EHsc)
+else()
+  message(STATUS "RIFE engine not built: it needs the Release configuration and scripts/get_deps.ps1.")
+endif()
+
 enable_testing()
 add_executable(test_gain tests/test_gain.cpp)
 target_link_libraries(test_gain PRIVATE rmfx_core)
