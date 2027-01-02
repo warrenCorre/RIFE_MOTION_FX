@@ -1,14 +1,14 @@
 # Session state
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 | | |
 |---|---|
-| Stage | Phase 1: step 1a complete; step 1b probe built, not yet run in Resolve |
+| Stage | Phase 1: step 1a complete; step 1b cases 1 to 3 measured in Resolve, cases 4 to 8 open |
 | Source code | plugin 0.2, the host probe; no interpolation |
 | Build status | Release and Debug build cleanly; 3 of 3 tests pass in both |
 | Working features | in Resolve 21 Free, checked with 0.1: loading, Test Brightness, rendering |
-| Installed version | 0.2, the probe; not yet opened in Resolve |
+| Installed version | 0.2, the probe; works in Resolve |
 | Known bugs | none |
 | Current commit | run `git log -1` |
 
@@ -23,11 +23,13 @@ Last updated: 2027-01-01
 - Step 1a code: CMake project, plugin, unit test, mini host test, build, install and test-clip scripts
 - Step 1a check in Resolve: installed, applied, adjusted and rendered by the user
 - Step 1b probe, readable test clip and `read_codes` tool (HOST_PROBE.md)
+- Step 1b cases 1 to 3 (100%, 51%, 25%) rendered by the user and analysed
 
 ## Current architecture
 
 Only the plugin shell exists (`src/plugin`, `src/core`). The rest is proposed: Resolve's own speed
-tools set the timing; the plugin replaces repeated frames with RIFE frames made by a separate worker process. See ARCHITECTURE.md.
+tools set the timing; the plugin replaces repeated frames with RIFE frames made by a separate worker process. The probe
+showed that the planned way of finding the timing does not work. See ARCHITECTURE.md and HOST_PROBE.md.
 
 ## Dependencies
 
@@ -38,6 +40,10 @@ tools set the timing; the plugin replaces repeated frames with RIFE frames made 
 - Possibly needed for Phase 2: Vulkan SDK
 
 ## Last successful tests
+
+2027-01-02, probe 0.2 in Resolve 21 Free: a 720-frame render of three clips has the expected source frame in every position.
+`SrcFrame` is correct at each speed; neighbouring fetches return consecutive source frames; Retimer is not offered; the
+helper process works from inside Resolve.
 
 2027-01-01, probe 0.2 in the mini host, Release and Debug: a simulated 25% clip is logged with the right frame numbers
 before, at and after the current time; cancelling stops the delay; the helper process answers and exits.
@@ -67,5 +73,6 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-The probe is installed. Follow the test procedure in HOST_PROBE.md, starting with cases 1 to 3, and read the log. Then decide the Phase 1 gate. Do not
-integrate RIFE before it.
+Run cases 4 to 6 in HOST_PROBE.md (ramp, reverse, trimmed) and read the log. The question is how to find the exact
+position between two source frames. Candidates: work it out from the clip's range and `SrcFrame`; a Speed % control that
+the user sets to match the clip. Ramps may need something else. Then decide the Phase 1 gate. Do not integrate RIFE before it.

@@ -1,7 +1,7 @@
 # Host probe (Phase 1, step 1b)
 
-Plugin 0.2 records what Resolve gives it. It does not interpolate. Status: **built and tested outside Resolve; no
-Resolve results yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
+Plugin 0.2 records what Resolve gives it. It does not interpolate. Status: **cases 1 to 3 measured in
+Resolve on 2027-01-02; cases 4 to 8 not run yet.** The probe code (`src/plugin/probe.*`, `src/worker_probe`) is removed once the questions are
 answered; `core/frame_code` and `tools/read_codes` stay useful for checking renders.
 
 ## Controls
@@ -51,3 +51,44 @@ Clip: `build\test-media\probe_24fps.mp4` from `scripts\make_test_clip.ps1`, on a
 8. Case 3 with Probe Delay 1000 and then 3000 on a few frames; move the playhead while it waits
 
 `tools/read_codes` lists the source frames present in a rendered file.
+
+## Results, cases 1 to 3
+
+2027-01-02, Resolve 21.2.2 Free, Edit page, 1080p24, whole media in use. All [Measured]. Case 2 ran at 51%, not 50%:
+both the log and the rendered file fit 51% exactly. The log does not show the Retime Process setting; no frame arrived
+blended.
+
+At 25%, for the picture shown at time 59 (source frame 14):
+
+```text
+fetch time         57   58   59   60   61
+source frame got   12   13   14   15   16      not 14 14 14 15 15
+```
+
+| # | Answer so far |
+|---|---|
+| P1 | OFX API 1.4. Contexts offered: Filter, General, Transition, Generator. CPU images up to float RGBA; no tiles. |
+| P2 | Retimer is not offered. Only Filter was requested, although we declare Retimer. |
+| P3 | Yes. `SrcFrame` equalled the number in the picture in all 1649 probe-clip renders checked, and equalled `floor(time * speed)`. It is a whole number. |
+| P4 | Partly. The **current** picture repeats as expected. |
+| P5 | **No.** Fetching `time + k` returns source frame `SrcFrame + k` at every speed: 26,384 fetches, no exception. Repeats cannot be seen in the neighbours. `time + 0.5` returns the current picture. |
+| P6 | Partly. Frames after the visible end of a shortened clip are reachable. Past the ends of the media the first or last frame repeats. Trimmed starts not tested. |
+| P7 | Edit page only. `ResolvePage` was absent there. |
+| P8 | One render at a time, on one thread. Thumbnails arrive flagged and small (260x146, 360x203). No cancellation seen. |
+| P9 | Not tested. Renders took about 0.13 s, 0.84 s at most. |
+| P10 | Yes. The helper started and answered in 0.34 s. |
+
+Further facts:
+
+- Time starts at 0 for each clip, not at its place on the timeline.
+- The clip's frame range is the slowed length of the media: 240, 470 and 960 frames for 240 source frames at 100%, 51%
+  and 25%. The unmapped range is always 0,0, so the plugin is not told the source length.
+- A source frame had the same pixels whether it was the current picture or a neighbour (11,304 comparisons in one export),
+  and two exports received identical pictures.
+- The rendered file has 720 frames, all with the expected number.
+
+### What this means
+
+The two originals on either side of any output frame are directly available: times `t` and `t + 1`. What is missing is how
+far between them the output frame lies. Resolve gives only the whole source frame number, and only for the frame
+being rendered. Cases 4 to 6 must show whether that position can be worked out for ramps, reverse and trimmed clips.

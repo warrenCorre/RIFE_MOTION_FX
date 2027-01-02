@@ -3,6 +3,11 @@
 Status: **proposed**. Nothing here is implemented. Items marked (probe) depend on Phase 1 results.
 Evidence labels are defined in RESEARCH.md.
 
+> **Probe result, 2027-01-02.** Mode 1 cannot work as written below. Neighbouring fetches return consecutive *source* frames,
+> not the slowed stream, so runs of repeats cannot be found by looking around the current frame. The two originals are
+> easier to get than planned; the position between them has to come from somewhere else. The modes will be revised at the
+> Phase 1 gate, after ramps, reverse and trims are probed. See HOST_PROBE.md.
+
 ## The central problem
 
 An OFX filter cannot lengthen its clip, and Resolve does not appear to offer the OFX Retimer context.

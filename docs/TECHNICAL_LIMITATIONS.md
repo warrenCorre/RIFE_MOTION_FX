@@ -13,29 +13,35 @@ Evidence labels are defined in RESEARCH.md.
 | 1080p costs about 0.56 s per generated frame | [Measured] | Cache or render; no real-time playback |
 | Models before v4 only generate the midpoint | [Measured] | Retiming uses v4 models only |
 | Upstream engine input and output are 8-bit | [Official] | Accept first, improve later |
+| Fetching other times returns consecutive source frames, not the slowed stream | [Measured] | Mode 1 must be revised at the Phase 1 gate |
+| `SrcFrame` is whole and covers only the frame being rendered | [Measured] | The position between two frames needs another source |
+| Resolve does not offer the OFX Retimer context | [Measured] | Filter context only |
 | The compiler, CMake and Ninja are not on PATH | [Measured] | Run `vcvars64.bat` before building |
 
 ## Reported by others, to be reproduced in Phase 1
 
 | Limitation | Source |
 |---|---|
-| Resolve ignores the OFX Retimer context | rife-ofx |
 | The clip's start on the render time axis is not exposed | rife-ofx |
 | Resolve conforms frame rate before the filter runs | rife-ofx |
 | Source file path is unavailable on compound clips | Gyroflow documentation |
 
 ## Open questions
 
-1. Does Edit page **speed change** reach the filter as repeated frames, as frame-rate conform does?
-2. Is `SrcFrame` supplied in Resolve 21.2.2 Free, on the Edit page, for retimed clips?
-3. Can a filter fetch frames outside the trimmed range (handles)?
+1. Does Edit page **speed change** reach the filter as repeated frames? **Answered:** only the current picture repeats;
+   its neighbours are consecutive source frames.
+2. Is `SrcFrame` supplied on the Edit page for retimed clips? **Answered:** yes at constant speed; ramps and reverse
+   are untested.
+3. Can a filter fetch frames outside the trimmed range (handles)? **Partly:** after the visible end, yes; before a
+   trimmed start is untested.
 4. Does Resolve tolerate a render call that takes a second or more, and does it cancel promptly?
-5. Does Resolve call render on several threads at once?
+5. Does Resolve call render on several threads at once? **Not seen** in two exports on the Edit page.
 6. How smooth do ramps look when run lengths are whole frames?
 7. How much does inference slow down while Resolve is using the same GPU?
-8. Does the worker start and communicate normally from inside Resolve?
+8. Does the worker start and communicate normally from inside Resolve? **Answered:** a small helper process does.
+9. Where can the exact position between two source frames come from, above all inside a ramp?
 
-If question 1 is answered "no", Mode 1 fails. Mode 2 is then primary and Mode 3 covers ramps.
+Mode 1 as first designed does not work (question 1). Question 9 decides what replaces it.
 
 ## Hardware
 

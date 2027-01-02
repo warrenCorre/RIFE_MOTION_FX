@@ -90,7 +90,7 @@ Resolve asks for 16 GB RAM, or 32 GB when using Fusion. This machine meets only 
 - It exists in the headers, and would pass a fractional `SourceTime`. [Official]
 - `rife-ofx` probed it: Resolve ignored the context and never supplied `SourceTime`. [Reported]
 - Blackmagic's README describes only Filter and Transition. We treat Retimer as unavailable, and
-  Phase 1 repeats the probe because it costs almost nothing.
+  Phase 1 repeated the probe: Resolve 21.2.2 Free does not offer Retimer. [Measured]
 
 ### Blackmagic's private properties (the key finding)
 
@@ -108,7 +108,8 @@ conformed clips included". [Reported] `rife-ofx` does not use it, and had to inf
 pixels instead.
 
 `SrcFrame` is an integer and covers only the frame being rendered. It does not give the fractional
-position, which the plugin has to reconstruct (see ARCHITECTURE.md).
+position, which the plugin has to reconstruct (see ARCHITECTURE.md). Confirmed in Resolve 21.2.2 Free at constant speed,
+where neighbouring fetches return consecutive source frames (HOST_PROBE.md). [Measured]
 
 The C++ support library does not wrap these properties; they must be read through the property suite.
 
