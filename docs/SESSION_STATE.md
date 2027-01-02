@@ -8,7 +8,7 @@ Last updated: 2027-01-02
 | Source code | plugin 0.6: RIFE slow motion at one constant speed (Mode 1), clip frame rate read from the file, optional smoothing of held drawings |
 | Build status | Release and Debug build cleanly; 8 of 8 tests pass in both |
 | Working features | in Resolve 21 Free, one anime clip at 25%: RIFE slow motion (0.4) and Smooth Held Drawings (0.5) |
-| Installed version | 0.6 with rife-v4.6, installed 2027-01-02, not yet tested in Resolve |
+| Installed version | 0.6 with rife-v4.6, installed 2027-01-02, works in Resolve on one camera clip |
 | Known bugs | In 0.5: no way to enter a phone's 28 fps, and "%" in a message can arrive garbled (both fixed in 0.6). RIFE smears the largest drawing changes (see the last tests) |
 | Current commit | run `git log -1` |
 
@@ -50,6 +50,16 @@ converts the two source frames around it (`src/core/frames.*`) and sends them th
 - `build/deps` (ignored by Git): ncnn 20261020 and rife-ncnn-vulkan a7532fc, from `scripts/get_deps.ps1`. No Vulkan SDK needed.
 
 ## Last successful tests
+
+2027-01-02, plugin 0.6 in Resolve 21 Free, the 28 fps phone clip at Speed % 25, Clip Frame Rate on Automatic, 24 fps timeline: [Measured]
+
+- The frame rate was read from the file inside Resolve (28 fps, 7 ms). All 252 frames of the clip: 241 RIFE frames, 11 originals, no failure,
+  median 0.75 s per new frame.
+- **Resolve's render cache works with the plugin.** Filling it took 199 s for the 10.5 s clip. After that the bar above the clip is blue, playback
+  stayed at 24 fps in every look at Resolve's own counter, and the plugin was not called again. Without the cache, a run of 40 renders took
+  33 s, about 1.2 per second: that is the lag the user saw.
+- 0.5 with the workaround Speed % 29.17: the user's export has 252 RIFE frames and no failure, and no two neighbouring frames are equal.
+- Not checked: an export with 0.6, and the new frames by eye at full size.
 
 2027-01-02, plugin 0.6, outside Resolve: [Measured]
 
@@ -155,9 +165,8 @@ and loaded from Python. This proves the toolchain only, not a plugin.
 
 ## Exact next task
 
-0.6 is installed. The user renders the camera clip at
-25% with Speed % 25 and Clip Frame Rate on Automatic. The effect already on that clip may still say "Same as timeline". Check in the log:
-`clip_fps=28`, no `failed`, and that the file path is also there during a render, which was only measured when the effect is created.
+0.6 works on the camera clip (see the last tests). The user finds playback less smooth than in After Effects; the likely causes are playing
+before the cache is full and the 24 fps timeline. Wait for what they see now that the clip is cached.
 
 After that, other anime shots: a cut, fast action, a pan behind a held character. The user has a before/after video
 (`build/demo/before_after.mp4`, not in Git).

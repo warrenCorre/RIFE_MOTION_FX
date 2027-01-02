@@ -47,7 +47,7 @@ Phase 4. Still open: P7 (Color page) and, from P8, cancellation.
 5. Code done 2027-01-02, outside Resolve: Mode 1 at constant speed with the Speed % and Clip Frame Rate controls, the `SrcFrame` check
    and a small result cache. A 25% clip matches the CLI on all 12 frames in the mini host. Checked in Resolve the same day with a real anime clip at 25%: no failed
    frame, and equal to the CLI within the compression of the render. Still open: ending the worker during a render.
-6. Started 2027-01-02: the clip's frame rate is read from MP4 and MOV files (0.6, D-019), tested outside Resolve only. Still open:
+6. Started 2027-01-02: the clip's frame rate is read from MP4 and MOV files (0.6, D-019), works in Resolve on one camera clip. Still open:
    automatic speed for whole percentages, now that the frame count can be read.
 
 **Done when** a real clip at 25% in Resolve matches the CLI result for the same frames, by measurement and by

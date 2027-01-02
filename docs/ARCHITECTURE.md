@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **chosen at the Phase 1 gate on 2027-01-02 (D-013).** Mode 1 works in Resolve with a Speed % control (0.4).
-Smooth Held Drawings (0.5) works in Resolve on one anime clip. Clip Frame Rate on Automatic (0.6) is tested outside Resolve only. Planned: automatic speed and Mode 2.
+Smooth Held Drawings (0.5) works in Resolve on one anime clip. Clip Frame Rate on Automatic (0.6) works in Resolve on one camera clip. Planned: automatic speed and Mode 2.
 Evidence labels are defined in RESEARCH.md; the measurements are in HOST_PROBE.md.
 
 ## The central problem
@@ -202,7 +202,7 @@ the worker causes trouble this decision can be reversed behind the `client` inte
 
 1. Results: the latest RIFE frames, at most 64 MB, about ten at 1080p. Needed because Resolve asks for the same frame up to four times
    in a row. [Measured]
-2. Finished effect: Resolve's own render cache, or Render in Place.
+2. Finished effect: Resolve's own render cache (works, measured with 0.6), or Render in Place (untested).
 
 A plugin disk cache is postponed until measurements show that Resolve's cache is not enough.
 
